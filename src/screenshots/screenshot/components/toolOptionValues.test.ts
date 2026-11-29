@@ -22,4 +22,10 @@ describe("Ant Design tool option adapters", () => {
     expect(normalizeHexColor("#12ABef")).toBe("#12abef");
     expect(selectNumber("32")).toBe(32);
   });
+  it("文字工具把 1 px 描边标为默认，仍可选无描边或更粗的描边", () => {
+    const options = [0, 0.5, 1, 2, 4].map((value) => ({ value }));
+    expect(
+      defaultFirst(options, defaultOptionValue("text-outline-width")).map(({ value }) => value),
+    ).toEqual([1, 0, 0.5, 2, 4]);
+  });
 });

@@ -3,6 +3,7 @@ export function selectNumber(value: string | number): number {
 }
 
 export function defaultOptionValue(name: string): string | number | undefined {
+  if (name === "text-outline-width") return 1;
   if (name.endsWith("-width")) return name.startsWith("highlight") ? 24 : 6;
   if (name.endsWith("-opacity")) return name.startsWith("highlight") ? 32 : 100;
   if (name.endsWith("-roughness")) return 2;

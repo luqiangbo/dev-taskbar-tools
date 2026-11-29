@@ -26,6 +26,54 @@ module.exports = function localRendering(source) {
   ) {
     throw new Error("Excalidraw 历史记录接口已变化，已停止打包");
   }
+  if (source.includes("excalidraw-wysiwyg") && source.includes("this.state.currentItemTextAlign")) {
+    const createText =
+      /(\btext\s*:\s*""\s*,\s*fontSize\s*:\s*\w+\s*,\s*fontFamily\s*:\s*\w+\s*,\s*textAlign\s*:[^,]*this\.state\.currentItemTextAlign\s*,|\btext\s*:\s*""\s*,\s*fontSize\s*,\s*fontFamily\s*,\s*textAlign\s*:[^,]*this\.state\.currentItemTextAlign\s*,)/;
+    const editText =
+      /(color\s*:\s*([\w$]+)\.strokeColor\s*,\s*)(opacity\s*:\s*\2\.opacity\s*\/\s*100\s*,\s*filter\s*:\s*"var\(--theme-filter\)")/;
+    const propertiesTrigger =
+      /([\w$]+)\s+instanceof\s+HTMLElement\s*&&\s*\1\.classList\.contains\("properties-trigger"\)/g;
+    const propertiesContent = /\.closest\(\s*"\.properties-content"\s*\)/;
+    if (
+      !createText.test(source) ||
+      !editText.test(source) ||
+      !propertiesContent.test(source) ||
+      [...source.matchAll(propertiesTrigger)].length < 2
+    ) {
+      throw new Error("Excalidraw 文字输入描边适配未命中");
+    }
+    source = source.replace(
+      createText,
+      "$1customData:{dockmapperTextOutline:this.state.dockmapperTextOutline},",
+    );
+    source = source.replace(
+      editText,
+      (_match, color, element, opacity) =>
+        `${color}paintOrder:"stroke fill",webkitTextStroke:${element}.customData?.dockmapperTextOutline?.width>0?(${element}.customData.dockmapperTextOutline.width+"px "+${element}.customData.dockmapperTextOutline.color):"0px transparent",${opacity}`,
+    );
+    source = source.replace(
+      propertiesTrigger,
+      (_match, target) =>
+        `(${target} instanceof Element&&(${target}.classList.contains("properties-trigger")||${target}.closest("[data-screenshot-text-style], .screenshot-text-style-popup")))`,
+    );
+    source = source.replace(
+      propertiesContent,
+      '.closest(".properties-content, .screenshot-text-style-popup")',
+    );
+  }
+  if (source.includes("Unimplemented type") && source.includes(".fillText(")) {
+    const drawText =
+      /(for\s*\([^;]+;[^;]+\.length\s*;[^)]+\)\s*)\{?\s*([\w$]+)\.fillText\(\s*([^()]+?)\s*\)\s*;?\s*\}?\s*(?=\2\.restore\()/;
+    const textStyle =
+      /([\w$]+)\.fillStyle\s*=\s*([\w$]+)\.strokeColor\s*[,;]\s*\1\.textAlign\s*=\s*\2\.textAlign/;
+    const element = source.match(textStyle)?.[2];
+    if (!element || !drawText.test(source)) throw new Error("Excalidraw 文字画布描边适配未命中");
+    source = source.replace(
+      drawText,
+      (_match, loop, context, args) =>
+        `${loop}{const outline=${element}.customData?.dockmapperTextOutline;if(outline?.width>0){${context}.lineWidth=outline.width;${context}.lineJoin="round";${context}.strokeStyle=outline.color;${context}.strokeText(${args});}${context}.fillText(${args});}`,
+    );
+  }
   if (!source.includes("fontFacesStylesGenerator")) return source;
   let registered = false;
   let padded = false;

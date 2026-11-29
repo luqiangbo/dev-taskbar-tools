@@ -1,4 +1,4 @@
-import { Button, ColorPicker, Select } from "antd";
+import { Button, ColorPicker, Divider, Select } from "antd";
 import { NumberToolOptions } from "./NumberToolOptions";
 import { PaletteBrowser } from "./PaletteBrowser";
 import {
@@ -47,7 +47,6 @@ interface Props {
   onChange: (changes: Partial<ToolSettings>) => void;
   onPreviewChange?: (changes: Partial<ToolSettings>) => void;
   onColorCommit?: (color: string) => void;
-  onOutlineCommit?: (outline: AnnotationOutlineConfig) => void;
   onPopupOpenChange: (open: boolean) => void;
   palette?: ColorPaletteConfig;
   paletteBusy?: boolean;
@@ -70,43 +69,37 @@ function Outline({
 }: {
   value: AnnotationOutlineConfig;
   change: (value: AnnotationOutlineConfig) => void;
-  commit?: (value: AnnotationOutlineConfig) => void;
+  commit: (value: AnnotationOutlineConfig) => void;
   popup: (key: string, open: boolean) => void;
 }) {
   const applyColor = (color: string): AnnotationOutlineConfig => ({
     ...value,
-    enabled: true,
     color,
   });
   return (
-    <span className="tool-options__group tool-options__group--color-only">
+    <Group label="描边颜色">
       <ColorPicker
         mode="single"
         value={value.color}
-        allowClear
         disabledAlpha
         disabledFormat
+        classNames={{ popup: { root: "screenshot-text-style-popup" } }}
         presets={[{ label: "描边", colors: ["#ffffff", "#000000", ...STROKE_COLORS] }]}
         placement="bottom"
         onOpenChange={(open) => popup("annotation-outline", open)}
         onChange={(color) => change(applyColor(normalizeHexColor(color.toHexString())))}
-        onChangeComplete={(color) => commit?.(applyColor(normalizeHexColor(color.toHexString())))}
-        onClear={() => {
-          const next = { ...value, enabled: false };
-          change(next);
-          commit?.(next);
-        }}
+        onChangeComplete={(color) => commit(applyColor(normalizeHexColor(color.toHexString())))}
       >
         <Button
           type="text"
           className={`tool-options__outline-trigger${value.enabled ? "" : " is-disabled"}`}
-          aria-label={value.enabled ? `描边：${value.color}` : "描边：无"}
-          title={value.enabled ? `描边 ${value.color}` : "无描边"}
+          aria-label={`描边颜色：${value.color}`}
+          title={`描边颜色 ${value.color}`}
         >
           <span style={{ borderColor: value.color }} />
         </Button>
       </ColorPicker>
-    </span>
+    </Group>
   );
 }
 const WIDTHS = [
@@ -191,6 +184,9 @@ function Color({
       disabledAlpha
       disabledFormat
       presets={presets}
+      classNames={
+        name === "text-color" ? { popup: { root: "screenshot-text-style-popup" } } : undefined
+      }
       placement="bottom"
       onOpenChange={(open) => popup(name, open)}
       onChange={(color) => {
@@ -258,6 +254,9 @@ function Choice({
         }
         style={{ width: compactWidth ?? 68 }}
         popupMatchSelectWidth={false}
+        classNames={
+          name.startsWith("text-") ? { popup: { root: "screenshot-text-style-popup" } } : undefined
+        }
         onOpenChange={(open) => popup(name, open)}
         onChange={change}
       />
@@ -277,7 +276,6 @@ const ToolOptionsBar = forwardRef<HTMLDivElement, Props>(function ToolOptionsBar
     onChange,
     onPreviewChange,
     onColorCommit,
-    onOutlineCommit,
     onPopupOpenChange,
     palette = { recent: [], favorites: [] },
     paletteBusy,
@@ -312,7 +310,7 @@ const ToolOptionsBar = forwardRef<HTMLDivElement, Props>(function ToolOptionsBar
   });
   const color = (
     <Color
-      label="颜色"
+      label={tool === "text" ? "文字颜色" : "颜色"}
       value={settings.strokeColor}
       name={`${tool}-color`}
       change={(strokeColor) => previewChange({ strokeColor })}
@@ -323,7 +321,7 @@ const ToolOptionsBar = forwardRef<HTMLDivElement, Props>(function ToolOptionsBar
       popup={popup}
       palette={palette}
       quickColors={PRESETS[0].colors}
-      compact
+      compact={tool !== "text"}
     />
   );
   const width = (
@@ -678,55 +676,100 @@ const ToolOptionsBar = forwardRef<HTMLDivElement, Props>(function ToolOptionsBar
       )}
       {!sharedOptions && tool === "text" && (
         <>
-          {color}
-          <Choice
-            label="字体"
-            value={settings.textStyle.font}
-            options={systemFontOptions(fontFavorites)}
-            name="text-font"
-            compactWidth={132}
-            change={(value) =>
-              onChange({ textStyle: { ...settings.textStyle, font: value as TextStyle["font"] } })
-            }
-            popup={popup}
-            mixed={isMixed("fontFamily")}
-          />
-          <Choice
-            label="字号"
-            value={settings.textStyle.fontSize}
-            options={[14, 16, 20, 24, 32, 40, 48].map((value) => ({ value, label: `${value}px` }))}
-            name="text-size"
-            compactWidth={66}
-            change={(value) =>
-              onChange({
-                textStyle: {
-                  ...settings.textStyle,
-                  fontSize: selectNumber(value) as TextStyle["fontSize"],
-                },
-              })
-            }
-            popup={popup}
-            mixed={isMixed("fontSize")}
-          />
-          <Choice
-            label="对齐"
-            value={settings.textStyle.textAlign}
-            options={TEXT_ALIGN_OPTIONS}
-            name="text-align"
-            compactWidth={70}
-            change={(value) =>
-              onChange({
-                textStyle: {
-                  ...settings.textStyle,
-                  textAlign: value as TextStyle["textAlign"],
-                },
-              })
-            }
-            popup={popup}
-            mixed={isMixed("textAlign")}
-          />
+          <span
+            className="tool-options__style-section"
+            role="group"
+            aria-label="文字样式"
+            data-screenshot-text-style
+          >
+            {color}
+            <Choice
+              label="字体"
+              value={settings.textStyle.font}
+              options={systemFontOptions(fontFavorites)}
+              name="text-font"
+              compactWidth={132}
+              change={(value) =>
+                onChange({ textStyle: { ...settings.textStyle, font: value as TextStyle["font"] } })
+              }
+              popup={popup}
+              mixed={isMixed("fontFamily")}
+            />
+            <Choice
+              label="字号"
+              value={settings.textStyle.fontSize}
+              options={[14, 16, 20, 24, 32, 40, 48].map((value) => ({
+                value,
+                label: `${value}px`,
+              }))}
+              name="text-size"
+              compactWidth={66}
+              change={(value) =>
+                onChange({
+                  textStyle: {
+                    ...settings.textStyle,
+                    fontSize: selectNumber(value) as TextStyle["fontSize"],
+                  },
+                })
+              }
+              popup={popup}
+              mixed={isMixed("fontSize")}
+            />
+            <Choice
+              label="对齐"
+              value={settings.textStyle.textAlign}
+              options={TEXT_ALIGN_OPTIONS}
+              name="text-align"
+              compactWidth={70}
+              change={(value) =>
+                onChange({
+                  textStyle: {
+                    ...settings.textStyle,
+                    textAlign: value as TextStyle["textAlign"],
+                  },
+                })
+              }
+              popup={popup}
+              mixed={isMixed("textAlign")}
+            />
 
-          {opacity}
+            {opacity}
+          </span>
+          <Divider vertical className="tool-options__style-divider" />
+          <span
+            className="tool-options__style-section"
+            role="group"
+            aria-label="描边样式"
+            data-screenshot-text-style
+          >
+            <Outline
+              value={settings.outline}
+              change={(outline) => previewChange({ outline })}
+              commit={(outline) => onChange({ outline })}
+              popup={popup}
+            />
+            <Choice
+              label="描边粗细"
+              value={settings.outline.enabled ? settings.outline.width : 0}
+              options={[0, 0.5, 1, 2, 3, 4, 6, 8].map((value) => ({
+                value,
+                label: value === 0 ? "无" : `${value} px`,
+              }))}
+              name="text-outline-width"
+              change={(value) => {
+                const width = selectNumber(value);
+                onChange({
+                  outline: {
+                    ...settings.outline,
+                    enabled: width > 0,
+                    width: width || settings.outline.width,
+                  },
+                });
+              }}
+              popup={popup}
+              compactWidth={70}
+            />
+          </span>
         </>
       )}
     </div>

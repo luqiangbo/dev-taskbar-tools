@@ -80,12 +80,14 @@ export function useScreenshotTranslation(
           state.blocks,
           state.paragraphs ?? undefined,
           scale,
+          state.target === "zh",
+          state.sourceLanguage,
         ),
       );
     } catch (error) {
       controller.fail(String(error));
     }
-  }, [state.blocks, state.paragraphs, state.source, ocr.result, base, scope, controller]);
+  }, [state.blocks, state.paragraphs, state.source, state.sourceLanguage, state.target, ocr.result, base, scope, controller]);
   useEffect(() => {
     let disposed = false;
     let off: (() => void) | undefined;

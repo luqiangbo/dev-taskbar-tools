@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { mergeTranslationParagraphs } from "./translationParagraphs";
 import {
   fitTranslationText,
   probeRightWhitespace,
@@ -10,6 +11,39 @@ import {
 } from "./translationAppearance";
 
 describe("原位置译文排版", () => {
+  it("同列不同原文行数共享字号；拥挤段落只缩小自己，标题保持层级", () => {
+    const width = 480, height = 210;
+    const data = new Uint8ClampedArray(width * height * 4).fill(255);
+    const ctx = {
+      font: "", save: vi.fn(), restore: vi.fn(), drawImage: vi.fn(), fillRect: vi.fn(),
+      beginPath: vi.fn(), rect: vi.fn(), clip: vi.fn(), fillText: vi.fn(),
+      measureText(text: string) {
+        const px = Number(this.font.match(/([\d.]+)px/)?.[1] ?? 10);
+        return { width: text.length * px, actualBoundingBoxAscent: px * 0.8, actualBoundingBoxDescent: px * 0.2 };
+      },
+    };
+    const base = {width, height, getContext: () => ({getImageData: () => ({width, height, data})})} as unknown as HTMLCanvasElement;
+    vi.stubGlobal("document", {createElement: () => ({getContext: () => ctx})});
+    try {
+      const blocks = [
+        {text: "Summary", x: 12, y: 4, width: 260, height: 34},
+        {text: "The static route continues to the next", x: 34, y: 64, width: 350, height: 20},
+        {text: "segment in this example.", x: 34, y: 90, width: 265, height: 20},
+        {text: "Another route starts here.", x: 34, y: 136, width: 300, height: 22},
+      ].map(b => ({...b, confidence: 0.6}));
+      const groups = mergeTranslationParagraphs(blocks);
+      expect(groups.map(g => g.memberIds)).toEqual([[0], [1,2], [3]]);
+      const render = (last: string) => buildTranslationAppearance(base,
+        {engine: "onnx", text: "", blocks}, ["摘要","短正文",last].map((text,id) => ({id,text})),groups,1,true);
+      const [title, first, second] = render("第二段").layouts;
+      expect(first.fontSize).toBeCloseTo(16.8);
+      expect(second.fontSize).toBeCloseTo(first.fontSize);
+      expect(title.fontSize).toBeGreaterThan(first.fontSize);
+      const tight = render("这个段落需要使用更多空间".repeat(8));
+      expect(tight.layouts[1].fontSize).toBeCloseTo(first.fontSize);
+      expect(tight.layouts[2].fontSize).toBeLessThan(second.fontSize);
+    } finally { vi.unstubAllGlobals(); }
+  });
   const measure = (text: string, size: number) => Array.from(text).length * size;
   it("较长译文自动换行缩小，完整留在原文字区域内", () => {
     const text = "这是用于验证文字覆盖的较长中文译文";
@@ -245,9 +279,10 @@ describe("原位置译文排版", () => {
       vi.unstubAllGlobals();
     }
   });
-  it("遮罩绘制启用柔和边缘羽化，窄按钮触发圆角底衬绘制且同列菜单字号对齐", () => {
+  it("同层菜单和横排标签统一字号与颜色，窄按钮和不同颜色状态分别处理", () => {
     const shadowSnapshots: Array<{ color: string; blur: number }> = [];
     const roundRectCalls: number[][] = [];
+    const paintedText = new Map<string, { font: string; color: string }>();
     const context = {
       font: "",
       textBaseline: "",
@@ -262,7 +297,7 @@ describe("原位置译文排版", () => {
         const size = Number(context.font.match(/([\d.]+)px/)?.[1] ?? 10);
         return {
           width: Array.from(text).length * size,
-          actualBoundingBoxAscent: size * 0.8,
+          actualBoundingBoxAscent: size * (text === "x" ? 0.6 : 0.8),
           actualBoundingBoxDescent: size * 0.2,
           fontBoundingBoxAscent: size * 0.8,
           fontBoundingBoxDescent: size * 0.2,
@@ -279,7 +314,9 @@ describe("原位置译文排版", () => {
       }),
       fill: vi.fn(),
       stroke: vi.fn(),
-      fillText: vi.fn(),
+      fillText: vi.fn((text: string) => {
+        paintedText.set(text, { font: context.font, color: context.fillStyle });
+      }),
       save: vi.fn(),
       beginPath: vi.fn(),
       rect: vi.fn(),
@@ -340,6 +377,85 @@ describe("原位置译文排版", () => {
       expect(context.stroke).toHaveBeenCalledTimes(1);
       // Menu siblings [1] and [2] are harmonized to a unified font size.
       expect(appearance.layouts[1].fontSize).toBeCloseTo(appearance.layouts[2].fontSize, 2);
+      expect(appearance.layouts[1].fontSize).toBeGreaterThan(appearance.layouts[0].fontSize);
+
+      // Same toolbar style sampled with different ink heights and anti-aliased colors.
+      const toolbar = [
+        { x: 16, text: "File", inkHeight: 10, color: [228, 228, 228] },
+        { x: 60, text: "Settings", inkHeight: 15, color: [240, 240, 240] },
+        { x: 104, text: "Help", inkHeight: 13, color: [234, 234, 234] },
+        { x: 148, text: "Link", inkHeight: 13, color: [45, 150, 250] },
+        { x: 192, text: "Disabled", inkHeight: 13, color: [136, 136, 136] },
+        { x: 236, text: "Tip", inkHeight: 6, color: [234, 234, 234] },
+      ];
+      for (const { x, inkHeight, color } of toolbar) {
+        for (let y = 90 - inkHeight; y < 90; y++) {
+          // One source block samples as bold despite belonging to the same toolbar.
+          const columns = x === 60 ? [4, 5, 6, 7, 12, 13, 14, 20, 21] : [4, 5, 12, 13, 20, 21];
+          for (const dx of columns) {
+            data.set(color, (y * width + x + dx) * 4);
+          }
+        }
+      }
+      const toolbarAppearance = buildTranslationAppearance(
+        base,
+        {
+          text: "File Settings Help Link Disabled Tip",
+          engine: "onnx",
+          blocks: toolbar.map(({ x, text }) => ({
+            text,
+            x,
+            y: 73,
+            width: x === 236 ? 22 : 42,
+            height: 20,
+            confidence: 1,
+          })),
+        },
+        ["文件", "设置", "帮助", "链接", "禁用", "注"].map((text, id) => ({ id, text })),
+      );
+      const [file, settings, help, link, disabled, tip] = toolbarAppearance.layouts;
+      const baseline = file.y + file.baseline;
+      for (const item of [settings, help, link, disabled]) {
+        expect(item.fontSize).toBeCloseTo(file.fontSize, 2);
+        expect(item.y + item.baseline).toBeCloseTo(baseline, 2);
+      }
+      expect(file.color).toBe("rgb(234, 234, 234)");
+      expect(settings.color).toBe(file.color);
+      expect(help.color).toBe(file.color);
+      expect(settings.fontWeight).toBe(400);
+      expect(link.color).toBe("rgb(45, 150, 250)");
+      expect(disabled.color).toBe("rgb(136, 136, 136)");
+      expect(tip.fontSize).toBeLessThanOrEqual(6 / 0.92);
+      expect(paintedText.get("文件")).toEqual(paintedText.get("设置"));
+      expect(paintedText.get("文件")?.color).toBe(file.color);
+      expect(translationExportBackground(base, toolbarAppearance, true)).toBe(canvas);
+
+      // A loose OCR box covers the whole button, including its border.
+      for (let y = 12; y < 44; y++) {
+        for (let x = 80; x < 180; x++) {
+          const border = x === 80 || x === 179 || y === 12 || y === 43;
+          const label = x >= 110 && x < 140 && x % 4 < 2 && y >= 22 && y < 34;
+          data.set(
+            border ? [220, 220, 220] : label ? [255, 255, 255] : [40, 80, 120],
+            (y * width + x) * 4,
+          );
+        }
+      }
+      const button = buildTranslationAppearance(
+        base,
+        {
+          engine: "onnx",
+          text: "Open",
+          blocks: [{ x: 80, y: 12, width: 100, height: 32, confidence: 0.7, text: "Open" }],
+        },
+        [{ id: 0, text: "打开" }],
+        undefined,
+        1,
+        true,
+      );
+      expect(button.layouts[0].fontSize).toBeCloseTo((12 * (0.6 + 0.8)) / 2, 2);
+      expect(button.layouts[0].color).toBe("rgb(255, 255, 255)");
+      expect(context.fillRect).toHaveBeenCalledWith(112, 22, 26, 12);
     } finally {
       vi.unstubAllGlobals();
     }

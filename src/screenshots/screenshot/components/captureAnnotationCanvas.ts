@@ -1,5 +1,6 @@
 import { exportToCanvas, getCommonBounds } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+import { readTextOutline } from "./textTypes";
 
 /** Render screen-anchored annotations into the current crop, clipping outside objects. */
 export async function captureAnnotationCanvas(
@@ -16,6 +17,13 @@ export async function captureAnnotationCanvas(
   const elements = api.getSceneElements().filter((element) => !element.locked);
   if (!elements.length) return canvas;
   const bounds = getCommonBounds(elements);
+  const exportPadding = elements.reduce(
+    (padding, element) =>
+      element.type === "text"
+        ? Math.max(padding, Math.ceil(readTextOutline(element.customData).width / 2))
+        : padding,
+    0,
+  );
   const annotations = await exportToCanvas({
     elements,
     files: api.getFiles(),
@@ -25,8 +33,8 @@ export async function captureAnnotationCanvas(
       exportWithDarkMode: false,
       exportScale: 1,
     },
-    exportPadding: 0,
+    exportPadding,
   });
-  ctx.drawImage(annotations, bounds[0] - x, bounds[1] - y);
+  ctx.drawImage(annotations, bounds[0] - x - exportPadding, bounds[1] - y - exportPadding);
   return canvas;
 }

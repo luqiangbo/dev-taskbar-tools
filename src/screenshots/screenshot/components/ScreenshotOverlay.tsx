@@ -712,6 +712,8 @@ function ScreenshotOverlay(): React.JSX.Element {
       color: experience.shared_color ? sharedColor : annotationStyles.text.stroke_color,
       fontSize: annotationStyles.text.font_size,
       font: annotationStyles.text.font_family ?? "microsoft-yahei",
+      strokeColor: annotationStyles.text.outline_color,
+      strokeWidth: annotationStyles.text.outline_enabled ? annotationStyles.text.outline_width : 0,
     }));
     setArrowStyle(annotationStyles.arrow.arrow_type);
     setStartArrowhead(annotationStyles.arrow.start_arrowhead);
@@ -805,7 +807,7 @@ function ScreenshotOverlay(): React.JSX.Element {
         ? {
             enabled: selectedTextForTool.strokeWidth > 0,
             color: selectedTextForTool.strokeColor,
-            width: selectedTextForTool.strokeWidth,
+            width: selectedTextForTool.strokeWidth || annotationStyles.text.outline_width,
           }
         : selectedNumberForTool
           ? selectedNumberForTool.style.outline
@@ -3314,7 +3316,14 @@ function ScreenshotOverlay(): React.JSX.Element {
             : { endArrowhead: editorSelection.endArrowhead }),
           ...(editorSelection.textStyle === undefined
             ? {}
-            : { textStyle: editorSelection.textStyle }),
+            : {
+                textStyle: editorSelection.textStyle,
+                outline: {
+                  enabled: editorSelection.textStyle.strokeWidth > 0,
+                  color: editorSelection.textStyle.strokeColor,
+                  width: editorSelection.textStyle.strokeWidth || annotationStyles.text.outline_width,
+                },
+              }),
           ...(editorSelection.numberStyle === undefined
             ? {}
             : { numberStyle: editorSelection.numberStyle }),
@@ -3340,17 +3349,23 @@ function ScreenshotOverlay(): React.JSX.Element {
     const selectedRaster = objectStateRef.current.rasterAnnotations.find(
       (item) => item.id === selectedRasterId,
     );
+    const editingTextStyle = Boolean(selectedText) || styleTool === "text";
+    const textOutline = editingTextStyle ? initialChanges.outline : undefined;
+    const textColor = editingTextStyle ? initialChanges.strokeColor : undefined;
+    const textChanges =
+      initialChanges.textStyle || textOutline || textColor !== undefined
+        ? {
+            ...initialChanges.textStyle,
+            ...(textColor === undefined ? {} : { color: textColor }),
+            ...(textOutline === undefined
+              ? {}
+              : {
+                  strokeColor: textOutline.color,
+                  strokeWidth: textOutline.enabled ? textOutline.width : 0,
+                }),
+          }
+        : undefined;
     let changes = initialChanges;
-    if (initialChanges.outline && (selectedText || tool === "text")) {
-      changes = {
-        ...changes,
-        textStyle: {
-          ...textStyle,
-          strokeColor: initialChanges.outline.color,
-          strokeWidth: initialChanges.outline.enabled ? initialChanges.outline.width : 0,
-        },
-      };
-    }
     if (initialChanges.outline && (selectedNumber || tool === "number")) {
       changes = {
         ...changes,
@@ -3366,7 +3381,7 @@ function ScreenshotOverlay(): React.JSX.Element {
       : 1;
     const rasterStylePatch: Partial<RasterAnnotation["style"]> = {};
     if (changes.strokeColor !== undefined) rasterStylePatch.color = changes.strokeColor;
-    if (changes.outline !== undefined && selectedRaster?.kind !== "mosaic") {
+    if (changes.outline !== undefined && !textOutline && selectedRaster?.kind !== "mosaic") {
       rasterStylePatch.outline = {
         ...changes.outline,
         width: changes.outline.width * annotationScale,
@@ -3434,10 +3449,10 @@ function ScreenshotOverlay(): React.JSX.Element {
         changesFrameKind),
     );
     const changesSelectedObject = Boolean(
-      (changes.textStyle !== undefined &&
+      (textChanges !== undefined &&
         selectedText &&
-        (Object.keys(changes.textStyle) as Array<keyof TextStyle>).some(
-          (key) => changes.textStyle![key] !== selectedText[key],
+        (Object.keys(textChanges) as Array<keyof TextStyle>).some(
+          (key) => textChanges[key] !== selectedText[key],
         )) ||
       (changes.numberStyle !== undefined &&
         selectedNumber &&
@@ -3467,10 +3482,10 @@ function ScreenshotOverlay(): React.JSX.Element {
               version: (value.version ?? 0) + 1,
             });
           }
-          if (element.type === "text" && changes.textStyle) {
+          if (element.type === "text" && textChanges) {
             return sceneElement({
               ...element.value,
-              ...changes.textStyle,
+              ...textChanges,
               version: (element.value.version ?? 0) + 1,
             });
           }
@@ -3571,15 +3586,21 @@ function ScreenshotOverlay(): React.JSX.Element {
         );
       }
     }
-    if (changes.textStyle !== undefined) {
-      const nextStyle = changes.textStyle;
-      const styleDelta: Partial<typeof textStyle> = {};
-      (Object.keys(nextStyle) as Array<keyof typeof textStyle>).forEach((key) => {
-        if (nextStyle[key] !== textStyle[key]) Object.assign(styleDelta, { [key]: nextStyle[key] });
+    if (textChanges) {
+      const styleDelta: Partial<TextStyle> = {};
+      (Object.keys(textChanges) as Array<keyof TextStyle>).forEach((key) => {
+        if (textChanges[key] !== textStyle[key])
+          Object.assign(styleDelta, { [key]: textChanges[key] });
       });
+      if (textOutline) {
+        styleDelta.strokeColor = textChanges.strokeColor;
+        styleDelta.strokeWidth = textChanges.strokeWidth;
+      }
+      if (textColor !== undefined) styleDelta.color = textColor;
       const fontSizeChanged = styleDelta.fontSize !== undefined;
-      setTextStyle(changes.textStyle);
-      lastTextFontSize.current = nearestTextSize(changes.textStyle.fontSize);
+      setTextStyle((current) => ({ ...current, ...textChanges }));
+      if (textChanges.fontSize !== undefined)
+        lastTextFontSize.current = nearestTextSize(textChanges.fontSize);
       setTextEditor((current) =>
         current
           ? {
@@ -4689,6 +4710,7 @@ function ScreenshotOverlay(): React.JSX.Element {
                       fontFamily: fontFamily(textEditor.font),
                       fontSize: textEditor.fontSize * textEditor.transformScale,
                       fontWeight: textEditor.bold ? 700 : 400,
+                      paintOrder: "stroke fill",
                       WebkitTextStroke: textEditor.strokeWidth
                         ? `${textEditor.strokeWidth * textEditor.transformScale}px ${textEditor.strokeColor}`
                         : undefined,

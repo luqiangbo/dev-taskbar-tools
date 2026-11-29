@@ -2,6 +2,26 @@ import { describe, expect, it } from "vitest";
 import { cloneAnnotationStyles, DEFAULT_ANNOTATION_STYLES } from "./annotationStyleDefaults";
 import type { ScreenshotAnnotationStyles } from "../../../types";
 
+describe("文字描边配置", () => {
+  it("首次使用默认白色 1 px，调粗和关闭后重新读取保留用户选择", () => {
+    const styles = cloneAnnotationStyles(DEFAULT_ANNOTATION_STYLES);
+    expect(styles.text).toMatchObject({
+      outline_enabled: true,
+      outline_color: "#ffffff",
+      outline_width: 1,
+    });
+    styles.text.outline_width = 4;
+    const reopened = cloneAnnotationStyles(JSON.parse(JSON.stringify(styles)));
+    expect(reopened.text).toMatchObject({ outline_enabled: true, outline_width: 4 });
+    reopened.text.outline_enabled = false;
+    expect(cloneAnnotationStyles(JSON.parse(JSON.stringify(reopened))).text).toMatchObject({
+      outline_enabled: false,
+      outline_width: 4,
+    });
+    expect(reopened.shape.outline_width).toBe(1);
+  });
+});
+
 describe("马赛克样式读取", () => {
   it("随机像素块可保存恢复，也能切回原来的像素块", () => {
     const styles = cloneAnnotationStyles(DEFAULT_ANNOTATION_STYLES);

@@ -12,6 +12,8 @@ import {
 import { partitionGlossaryBlocks } from "../components/translationGlossary";
 
 export interface InlineTranslationState {
+  target?: TranslationSettings["target"];
+  sourceLanguage?: TranslationSettings["source"];
   phase: "idle" | "waiting-ocr" | "pending" | "ready" | "error" | "empty";
   visible: boolean;
   error: string;
@@ -111,6 +113,8 @@ export class TranslationTask {
         }
         this.publish({
           phase: "ready",
+          target: config.target,
+          sourceLanguage: config.source,
           visible: true,
           error: "",
           source,

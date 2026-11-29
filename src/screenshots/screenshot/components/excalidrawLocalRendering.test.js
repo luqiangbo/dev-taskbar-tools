@@ -31,6 +31,58 @@ describe("Excalidraw 的本机字体和加粗端点集成", () => {
     },
   );
   for (const mode of ["dev", "prod"]) {
+    it(`${mode} 新文字记录描边，输入和画布绘制使用同一描边属性`, () => {
+      const directory = join(packageDir, "..", mode);
+      const editor = transform(readFileSync(join(directory, "index.js"), "utf8"));
+      expect(editor).toContain(
+        "customData:{dockmapperTextOutline:this.state.dockmapperTextOutline}",
+      );
+      expect(editor).toContain('paintOrder:"stroke fill",webkitTextStroke:');
+      expect(editor).toContain(
+        'closest("[data-screenshot-text-style], .screenshot-text-style-popup")',
+      );
+      expect(editor).toContain('closest(".properties-content, .screenshot-text-style-popup")');
+
+      const renderer = readdirSync(directory)
+        .filter((name) => name.endsWith(".js"))
+        .map((name) => readFileSync(join(directory, name), "utf8"))
+        .find((source) => source.includes("Unimplemented type") && source.includes(".fillText("));
+      const patched = transform(renderer);
+      const stroke = patched.match(
+        /const outline=([\w$]+)\.customData\?\.dockmapperTextOutline;if\(outline\?\.width>0\)\{([\w$]+)\.lineWidth=outline\.width;.*?\.strokeText\(([^,]+),([^,]+),([^)]+)\);\}\2\.fillText\([^)]*\);/,
+      );
+      expect(stroke).not.toBeNull();
+      const [, element, context] = stroke;
+      const draw = new Function(
+        element,
+        context,
+        "value",
+        "left",
+        "offset",
+        stroke[0].replace(/\.(strokeText|fillText)\([^)]*\)/g, ".$1(value,left,offset)"),
+      );
+      const canvas = { fillText: vi.fn(), strokeText: vi.fn() };
+      draw(
+        { customData: { dockmapperTextOutline: { color: "#ffffff", width: 2 } } },
+        canvas,
+        "测试",
+        4,
+        8,
+      );
+      expect(canvas).toMatchObject({ lineWidth: 2, strokeStyle: "#ffffff" });
+      expect(canvas.strokeText).toHaveBeenCalledWith("测试", 4, 8);
+      expect(canvas.strokeText).toHaveBeenCalledBefore(canvas.fillText);
+      canvas.strokeText.mockClear();
+      draw(
+        { customData: { dockmapperTextOutline: { color: "#ffffff", width: 0 } } },
+        canvas,
+        "测试",
+        4,
+        8,
+      );
+      expect(canvas.strokeText).not.toHaveBeenCalled();
+      expect(canvas.fillText).toHaveBeenCalledTimes(2);
+    });
     it(`${mode} 从真实依赖暴露原生历史状态、订阅和动作`, () => {
       const source = readFileSync(join(packageDir, "..", mode, "index.js"), "utf8");
       const patched = transform(source);

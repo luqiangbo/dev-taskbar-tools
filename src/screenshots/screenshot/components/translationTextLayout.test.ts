@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   fitTranslationText,
-  harmonizeMenuLayouts,
+  groupTranslationText,
   layoutTranslationText,
   wrapTranslationText,
 } from "./translationTextLayout";
@@ -33,7 +33,9 @@ describe("贴近原文的译文排版", () => {
     expect(leftAligned.fontWeight).toBe(600);
     expect(leftAligned.fontSize).toBeCloseTo(14 / 0.92, 1);
     const glyphCenter =
-      leftAligned.y + leftAligned.baseline - (leftAligned.fontSize * 0.8 - leftAligned.fontSize * 0.2) / 2;
+      leftAligned.y +
+      leftAligned.baseline -
+      (leftAligned.fontSize * 0.8 - leftAligned.fontSize * 0.2) / 2;
     expect(glyphCenter).toBeCloseTo(24 + 14 / 2, 1);
 
     const centered = layoutTranslationText(
@@ -144,56 +146,99 @@ describe("贴近原文的译文排版", () => {
     const naturalBaseline = (layout.lineHeight - layout.fontSize * 1.4) / 2 + layout.fontSize;
     expect(naturalBaseline + layout.selectionOffsetY).toBeCloseTo(layout.baseline);
   });
-  it("同列英文菜单项自动统一译文字号，且极端窄项不拖垮整列字号", () => {
-    const rects = [
-      { x: 16, y: 10, width: 120, height: 22, original: "Open", translated: "打开" },
-      { x: 16, y: 38, width: 120, height: 22, original: "Save", translated: "保存" },
-      { x: 16, y: 66, width: 120, height: 22, original: "Save As", translated: "另存为…" },
-      { x: 16, y: 94, width: 120, height: 22, original: "Shortcuts", translated: "键盘快捷方式设置项" },
-    ];
-    const entries = rects.map((item) => {
-      const make = (maxFontSizeOverride?: number) => ({
-        ...layoutTranslationText(item.original, item.translated, item, measure, undefined, {
-          maxFontSizeOverride,
-        }),
-        color: "#171717",
-      });
-      return { rect: item, isParagraph: false, layout: make(), refit: make };
-    });
-    expect(entries[0].layout.fontSize).toBeGreaterThan(entries[3].layout.fontSize);
-
-    const harmonized = harmonizeMenuLayouts(entries);
-    expect(harmonized[0].fontSize).toBeCloseTo(harmonized[3].fontSize, 2);
-    expect(harmonized[1].fontSize).toBeCloseTo(harmonized[3].fontSize, 2);
-    expect(harmonized[2].fontSize).toBeCloseTo(harmonized[3].fontSize, 2);
-
-    // An extreme outlier below 0.55 * median must not pull down the normal sibling items.
-    const withOutlier = [
-      ...rects.slice(0, 3),
+  it("同层菜单、横排标签和正文分别分组，并保留大标题的层次", () => {
+    const entries = [
       {
-        x: 16,
-        y: 94,
-        width: 120,
-        height: 22,
-        original: "Long",
-        translated: "这是一条异常超长导致字号被极度压缩的菜单项文案内容",
+        id: "title",
+        rect: { x: 16, y: 8, width: 220, height: 36 },
+        lineHeight: 36,
+        isParagraph: false,
       },
-    ].map((item) => {
-      const make = (maxFontSizeOverride?: number) => ({
-        ...layoutTranslationText(item.original, item.translated, item, measure, undefined, {
-          maxFontSizeOverride,
-        }),
-        color: "#171717",
-      });
-      return { rect: item, isParagraph: false, layout: make(), refit: make };
-    });
-    const harmonizedOutlier = harmonizeMenuLayouts(withOutlier);
-    expect(harmonizedOutlier[0].fontSize).toBeGreaterThan(12);
-    expect(harmonizedOutlier[0].fontSize).toBeCloseTo(harmonizedOutlier[1].fontSize, 2);
-    expect(
-      Math.abs(harmonizedOutlier[0].fontSize - harmonizedOutlier[2].fontSize),
-    ).toBeLessThanOrEqual(0.5);
+      {
+        id: "file",
+        rect: { x: 16, y: 56, width: 48, height: 20 },
+        lineHeight: 20,
+        isParagraph: false,
+      },
+      {
+        id: "edit",
+        rect: { x: 74, y: 57, width: 48, height: 19 },
+        lineHeight: 19,
+        isParagraph: false,
+      },
+      {
+        id: "help",
+        rect: { x: 132, y: 56, width: 48, height: 20 },
+        lineHeight: 20,
+        isParagraph: false,
+      },
+      {
+        id: "caption",
+        rect: { x: 186, y: 58, width: 44, height: 16 },
+        lineHeight: 16,
+        isParagraph: false,
+      },
+      {
+        id: "body1",
+        rect: { x: 16, y: 90, width: 220, height: 42 },
+        lineHeight: 20,
+        isParagraph: true,
+      },
+      {
+        id: "body2",
+        rect: { x: 16, y: 148, width: 180, height: 63 },
+        lineHeight: 21,
+        isParagraph: true,
+      },
+      {
+        id: "open",
+        rect: { x: 275, y: 56, width: 70, height: 20 },
+        lineHeight: 20,
+        isParagraph: false,
+      },
+      {
+        id: "save",
+        rect: { x: 275, y: 84, width: 98, height: 20 },
+        lineHeight: 20,
+        isParagraph: false,
+      },
+    ];
+    expect(groupTranslationText(entries).map((group) => group.map(({ id }) => id))).toEqual([
+      ["title"],
+      ["file", "edit", "help"],
+      ["caption"],
+      ["body1", "body2"],
+      ["open", "save"],
+    ]);
   });
+
+  it("共享目标字号可以调大逐块估小的中文译文", () => {
+    const inkRect = { x: 10, y: 24, width: 44, height: 9 };
+    const alone = layoutTranslationText("File", "文件", rect, measure, undefined, { inkRect });
+    const grouped = layoutTranslationText("File", "文件", rect, measure, undefined, {
+      inkRect,
+      targetFontSize: 17,
+    });
+    expect(alone.fontSize).toBeLessThan(17);
+    expect(grouped.fontSize).toBe(17);
+  });
+  it.each([1, 2])("窄小字的译文不大于原字号，缩放系数 %i", (scale) => {
+    const layout = layoutTranslationText(
+      "Tip",
+      "补充说明",
+      { x: 10 * scale, y: 12 * scale, width: 13 * scale, height: 16 * scale },
+      measure,
+      undefined,
+      {
+        inkRect: { x: 11 * scale, y: 16 * scale, width: 12 * scale, height: 6 * scale },
+        minReadableFontSize: 10.5 * scale,
+        pillStyle: { background: "#fafafa", border: "#ddd" },
+      },
+    );
+    expect(layout.fontSize).toBeLessThanOrEqual((6 / 0.92) * scale);
+    expect(layout.pill).toBeUndefined();
+  });
+
   it("极窄按钮译文触发最小可读字号保护并生成不越界的圆角底衬", () => {
     const layout = layoutTranslationText(
       "Run",

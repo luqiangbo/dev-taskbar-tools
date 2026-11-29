@@ -1,6 +1,22 @@
 import type { TextStyle } from "./annotationTypes";
 import { SYSTEM_FONTS } from "./systemFonts";
 
+export function readTextOutline(customData?: Record<string, unknown>): {
+  color: string;
+  width: number;
+} {
+  const outline = customData?.dockmapperTextOutline as
+    | { color?: unknown; width?: unknown }
+    | undefined;
+  return {
+    color: typeof outline?.color === "string" ? outline.color : "#ffffff",
+    width:
+      typeof outline?.width === "number" && Number.isFinite(outline.width)
+        ? Math.max(0, Math.min(8, outline.width))
+        : 0,
+  };
+}
+
 export const TEXT_SIZES = [14, 16, 20, 24, 32, 40, 48] as const;
 export type TextSize = (typeof TEXT_SIZES)[number];
 

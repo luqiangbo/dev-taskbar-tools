@@ -3,7 +3,10 @@ import { fontFamily } from "./textTypes";
 import { wrapTextLines } from "./textLayout";
 import type { SceneElement } from "./whiteboardScene";
 
-function drawText(context: CanvasRenderingContext2D, element: Extract<SceneElement, { type: "text" }>): void {
+function drawText(
+  context: CanvasRenderingContext2D,
+  element: Extract<SceneElement, { type: "text" }>,
+): void {
   const obj = element.value;
   const fontPx = Math.round(obj.fontSize * obj.scale * obj.transformScale);
   const width = Math.max(1, obj.width * obj.transformScale);
@@ -11,7 +14,7 @@ function drawText(context: CanvasRenderingContext2D, element: Extract<SceneEleme
   const padding = 4 * obj.transformScale;
   context.save();
   const centerX = obj.canvasX + width / 2;
-  const centerY = obj.canvasY + obj.height * obj.transformScale / 2;
+  const centerY = obj.canvasY + (obj.height * obj.transformScale) / 2;
   if (obj.angle) {
     context.translate(centerX, centerY);
     context.rotate(obj.angle);
@@ -20,14 +23,19 @@ function drawText(context: CanvasRenderingContext2D, element: Extract<SceneEleme
   context.fillStyle = obj.color;
   context.font = `${obj.bold ? "700" : "400"} ${fontPx}px ${fontFamily(obj.font)}`;
   context.textBaseline = "top";
-  context.lineWidth = Math.max(0, obj.strokeWidth * obj.scale * obj.transformScale);
-  context.strokeStyle = obj.strokeColor;
-  wrapTextLines(obj.text, width - padding * 2, (value) => context.measureText(value).width)
-    .forEach((value, index) => {
+  const strokeWidth = obj.strokeWidth * obj.scale * obj.transformScale;
+  if (strokeWidth > 0) {
+    context.lineWidth = strokeWidth;
+    context.lineJoin = "round";
+    context.strokeStyle = obj.strokeColor;
+  }
+  wrapTextLines(obj.text, width - padding * 2, (value) => context.measureText(value).width).forEach(
+    (value, index) => {
       const y = obj.canvasY + padding + index * lineHeight;
-      if (context.lineWidth) context.strokeText(value, obj.canvasX + padding, y);
+      if (strokeWidth > 0) context.strokeText(value, obj.canvasX + padding, y);
       context.fillText(value, obj.canvasX + padding, y);
-    });
+    },
+  );
   context.restore();
 }
 

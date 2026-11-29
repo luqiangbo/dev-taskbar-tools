@@ -29,8 +29,8 @@ export interface TranslationLayoutOptions {
   sourceLineHeight?: number;
   extraRightWidth?: number;
   isParagraph?: boolean;
-  /** Optional ceiling used by menu-group harmonization to align sibling font sizes. */
-  maxFontSizeOverride?: number;
+  /** Shared target for text at the same level in the source image. */
+  targetFontSize?: number;
   /** Minimum readable font size before activating a compact rounded pill backdrop. */
   minReadableFontSize?: number;
   canvasBounds?: { width: number; height: number };
@@ -163,11 +163,7 @@ const cjkScript = /\p{Script=Han}|\p{Script=Hiragana}|\p{Script=Katakana}|\p{Scr
 const latinAscender = /[A-Z0-9bdfhklt]/;
 const latinDescender = /[gjpqy]/;
 
-function estimateFontSizeFromInk(
-  original: string,
-  inkHeight: number,
-  rectHeight: number,
-): number {
+function estimateFontSizeFromInk(original: string, inkHeight: number, rectHeight: number): number {
   let factor = 0.82;
   if (cjkScript.test(original)) {
     factor = 0.82;
@@ -183,6 +179,17 @@ function estimateFontSizeFromInk(
   const minSize = Math.min(rectHeight * 0.65, inkHeight);
   const maxSize = rectHeight * 0.96;
   return Math.max(minSize, Math.min(maxSize, estimated));
+}
+
+export function estimateTranslationFontSize(
+  original: string,
+  lineHeight: number,
+  inkHeight: number | undefined,
+  fallback = lineHeight * 0.8,
+) {
+  return inkHeight === undefined
+    ? fallback
+    : estimateFontSizeFromInk(original, Math.min(inkHeight, lineHeight), lineHeight);
 }
 
 export function layoutTranslationText(
@@ -209,16 +216,9 @@ export function layoutTranslationText(
     1,
     ink && !isParagraph ? rect.x + rect.width - horizontalLeft : rect.width - padX * 2,
   );
-  const rawTargetMaxSize =
-    ink && !isParagraph
-      ? estimateFontSizeFromInk(original, ink.height, rect.height)
-      : isParagraph && ink
-        ? estimateFontSizeFromInk(original, Math.min(ink.height, sourceHeight), sourceHeight)
-        : source.fontSize;
   const targetMaxSize =
-    options?.maxFontSizeOverride !== undefined
-      ? Math.min(rawTargetMaxSize, options.maxFontSizeOverride)
-      : rawTargetMaxSize;
+    options?.targetFontSize ??
+    estimateTranslationFontSize(original, sourceHeight, ink?.height, source.fontSize);
 
   let activeWidth = baseWidth;
   let usedPill = false;
@@ -269,17 +269,18 @@ export function layoutTranslationText(
             targetMaxSize,
           );
 
-    // Min-size readability protection: when a tiny button/tab forces translated text to shrink
-    // below a legible floor, expand into a compact rounded pill badge instead of ant-sized glyphs.
+    // Only add a pill when fitting made text smaller than the readable size in the source.
     const minReadable = options?.minReadableFontSize ?? 0;
+    const sourceSizeForPill = options?.targetFontSize ?? (ink ? targetMaxSize : sourceHeight * 0.8);
     if (
       minReadable > 0 &&
+      sourceSizeForPill >= minReadable &&
       options?.pillStyle &&
       fit.fontSize < minReadable &&
       fit.fontSize < targetMaxSize * 0.92 &&
       rect.height >= minReadable * 1.15
     ) {
-      const protectedSize = Math.min(Math.max(targetMaxSize, rect.height * 0.78), minReadable);
+      const protectedSize = minReadable;
       const canvasW = options.canvasBounds?.width ?? rect.x + rect.width + protectedSize * 6;
       const neededWidth = Math.ceil(measure(translated, protectedSize)) + 2;
       const maxPillTextWidth = Math.max(
@@ -389,18 +390,33 @@ export function layoutTranslationText(
   };
 }
 
-export interface MenuHarmonizeEntry {
+interface TranslationTextRegion {
   rect: { x: number; y: number; width: number; height: number };
+  lineHeight: number;
   isParagraph: boolean;
-  layout: TranslationTextLayout;
-  refit: (maxFontSize: number) => TranslationTextLayout;
 }
 
-function areMenuSiblings(a: MenuHarmonizeEntry, b: MenuHarmonizeEntry): boolean {
-  const maxH = Math.max(a.rect.height, b.rect.height);
-  const minH = Math.min(a.rect.height, b.rect.height);
-  if (Math.abs(a.rect.height - b.rect.height) > maxH * 0.28) return false;
+export function areTranslationRowNeighbors(
+  a: TranslationTextRegion,
+  b: TranslationTextRegion,
+  maxGapInLines = 4,
+) {
+  if (a.isParagraph || b.isParagraph) return false;
+  const left = a.rect.x <= b.rect.x ? a.rect : b.rect;
+  const right = left === a.rect ? b.rect : a.rect;
+  const gap = right.x - left.x - left.width;
+  const lineHeight = Math.max(a.lineHeight, b.lineHeight);
+  const centerDelta = left.y + left.height / 2 - (right.y + right.height / 2);
+  return (
+    gap >= -lineHeight * 0.15 &&
+    gap <= lineHeight * maxGapInLines &&
+    Math.abs(centerDelta) <= lineHeight * 0.35
+  );
+}
 
+function areTranslationColumnNeighbors(a: TranslationTextRegion, b: TranslationTextRegion) {
+  const maxH = Math.max(a.lineHeight, b.lineHeight);
+  const minH = Math.min(a.lineHeight, b.lineHeight);
   const top = a.rect.y <= b.rect.y ? a : b;
   const bottom = top === a ? b : a;
   const gap = bottom.rect.y - (top.rect.y + top.rect.height);
@@ -411,58 +427,43 @@ function areMenuSiblings(a: MenuHarmonizeEntry, b: MenuHarmonizeEntry): boolean 
   const horizontalOverlap = Math.min(aRight, bRight) - Math.max(a.rect.x, b.rect.x);
   if (horizontalOverlap <= 0) return false;
 
-  const alignTol = Math.max(12, minH * 0.85);
+  const alignTol = minH * 0.85;
   const leftAligned = Math.abs(a.rect.x - b.rect.x) <= alignTol;
   const rightAligned = Math.abs(aRight - bRight) <= alignTol;
   const centerAligned =
     Math.abs(a.rect.x + a.rect.width / 2 - (b.rect.x + b.rect.width / 2)) <= alignTol;
-  return leftAligned || rightAligned || centerAligned;
+  return leftAligned || (!a.isParagraph && (rightAligned || centerAligned));
 }
 
-/**
- * Unifies font sizes across vertically stacked, sibling-aligned single-line UI menu/list items
- * so translated menus share a crisp, consistent visual typography scale.
- */
-export function harmonizeMenuLayouts(entries: readonly MenuHarmonizeEntry[]): TranslationTextLayout[] {
-  const result = entries.map((entry) => entry.layout);
-  const candidates = entries
-    .map((entry, index) => ({ entry, index }))
-    .filter(({ entry }) => !entry.isParagraph && entry.layout.lines.length === 1 && !entry.layout.pill);
-  if (candidates.length < 2) return result;
-
-  const visited = new Set<number>();
-  for (let i = 0; i < candidates.length; i++) {
-    if (visited.has(i)) continue;
-    const queue = [i];
-    visited.add(i);
-    const group: typeof candidates = [];
-    while (queue.length > 0) {
-      const currentIdx = queue.shift()!;
-      const current = candidates[currentIdx];
-      group.push(current);
-      for (let j = 0; j < candidates.length; j++) {
-        if (visited.has(j)) continue;
-        if (areMenuSiblings(current.entry, candidates[j].entry)) {
-          visited.add(j);
-          queue.push(j);
-        }
+export function groupTranslationText<T extends TranslationTextRegion>(
+  entries: readonly T[],
+  areNeighbors = (a: T, b: T) =>
+    areTranslationRowNeighbors(a, b) || areTranslationColumnNeighbors(a, b),
+  minimumHeightRatio = 0.85,
+): T[][] {
+  const remaining = new Set(entries);
+  const groups: T[][] = [];
+  for (const first of entries) {
+    if (!remaining.delete(first)) continue;
+    const group = [first];
+    let shortest = first.lineHeight;
+    let tallest = first.lineHeight;
+    for (const current of group) {
+      for (const candidate of remaining) {
+        if (
+          candidate.isParagraph !== first.isParagraph ||
+          Math.min(shortest, candidate.lineHeight) <
+            Math.max(tallest, candidate.lineHeight) * minimumHeightRatio ||
+          !areNeighbors(current, candidate)
+        )
+          continue;
+        remaining.delete(candidate);
+        group.push(candidate);
+        shortest = Math.min(shortest, candidate.lineHeight);
+        tallest = Math.max(tallest, candidate.lineHeight);
       }
     }
-    if (group.length < 2) continue;
-
-    const sizes = group.map((item) => item.entry.layout.fontSize).sort((a, b) => a - b);
-    const mid = Math.floor(sizes.length / 2);
-    const median = sizes.length % 2 === 1 ? sizes[mid] : (sizes[mid - 1] + sizes[mid]) / 2;
-    const outlierFloor = group.length >= 3 ? median * 0.55 : 0;
-    const normalSizes = sizes.filter((size) => size >= outlierFloor);
-    const unified = normalSizes.length > 0 ? Math.min(...normalSizes) : sizes[0];
-    if (sizes[sizes.length - 1] - unified <= 0.5) continue;
-
-    for (const item of group) {
-      if (item.entry.layout.fontSize > unified + 0.25) {
-        result[item.index] = item.entry.refit(unified);
-      }
-    }
+    groups.push(group);
   }
-  return result;
+  return groups;
 }

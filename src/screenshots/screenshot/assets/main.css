@@ -970,6 +970,19 @@ body,
   gap: 3px;
 }
 
+.tool-options__style-section {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+.tool-options .tool-options__style-divider {
+  height: 20px;
+  margin-inline: 2px;
+  border-color: var(--screenshot-glass-border);
+}
+
 .tool-options__label {
   color: rgba(255, 255, 255, 0.82);
   font-size: 11px;

@@ -56,6 +56,7 @@ import {
 import { annotationHitTest } from "./annotationHitTest";
 import { captureAnnotationCanvas } from "./captureAnnotationCanvas";
 import { SYSTEM_FONTS } from "./systemFonts";
+import { readTextOutline } from "./textTypes";
 
 export interface ExcalidrawScreenshotEditorHandle {
   clearSelection: () => void;
@@ -96,6 +97,7 @@ export type ExcalidrawStyleChanges = Partial<
     | "endArrowhead"
     | "penWidth"
     | "textStyle"
+    | "outline"
     | "numberStyle"
     | "highlightWidth"
     | "highlightOpacity"
@@ -319,6 +321,10 @@ const ExcalidrawScreenshotEditor = forwardRef<ExcalidrawScreenshotEditorHandle, 
         currentItemFontSize: props.textStyle.fontSize,
         currentItemFontFamily: fontFamilyValue(props.textStyle.font),
         currentItemTextAlign: props.textStyle.textAlign,
+        dockmapperTextOutline: {
+          color: props.textStyle.strokeColor,
+          width: props.textStyle.strokeWidth,
+        },
         currentItemOpacity: props.opacity,
         currentItemRoundness: excalidrawCurrentItemRoundness(props.roundness),
       };
@@ -349,11 +355,20 @@ const ExcalidrawScreenshotEditor = forwardRef<ExcalidrawScreenshotEditorHandle, 
         applyNumberBadgeStyle(api, baseCanvasRef.current, changes.numberStyle, commit);
         return;
       }
-      const selectedIds = api.getAppState().selectedElementIds;
+      const { selectedElementIds: selectedIds, editingTextElement } = api.getAppState();
+      const editingStyleId =
+        changes.outline || changes.strokeColor !== undefined || changes.textStyle
+          ? editingTextElement?.id
+          : undefined;
       const selectedCount = Object.keys(selectedIds).length;
-      if (!selectedCount) return;
-      const elements = api.getSceneElements().map((element) => {
-        if (!selectedIds[element.id] || element.locked) return element;
+      if (!selectedCount && !editingStyleId) return;
+      const elements = api.getSceneElementsIncludingDeleted().map((element) => {
+        if (
+          element.isDeleted ||
+          element.locked ||
+          (!selectedIds[element.id] && element.id !== editingStyleId)
+        )
+          return element;
         const kind = annotationToolFromElement(element);
         const isFrame = kind === "rect" || kind === "ellipse" || kind === "diamond";
         const isLinear = isFrame || kind === "line" || kind === "arrow";
@@ -420,7 +435,19 @@ const ExcalidrawScreenshotEditor = forwardRef<ExcalidrawScreenshotEditorHandle, 
                 opacity: changes.textStyle.opacity,
               }
             : {}),
+          ...(kind === "text" && changes.outline
+            ? {
+                customData: {
+                  ...element.customData,
+                  dockmapperTextOutline: {
+                    color: changes.outline.color,
+                    width: changes.outline.enabled ? changes.outline.width : 0,
+                  },
+                },
+              }
+            : {}),
         };
+        if (Object.keys(patch).length === 0) return element;
         if (
           element.type === "text" &&
           changes.textStyle &&
@@ -625,7 +652,11 @@ const ExcalidrawScreenshotEditor = forwardRef<ExcalidrawScreenshotEditorHandle, 
           toolCallbackRef.current?.(activeTool);
         }
         const selected = elements.filter(
-          (element) => appState.selectedElementIds[element.id] && !element.locked,
+          (element) =>
+            !element.locked &&
+            (appState.editingTextElement
+              ? element.id === appState.editingTextElement.id
+              : appState.selectedElementIds[element.id]),
         );
         const element = selected[0];
         const tool = annotationToolFromElement(element);
@@ -683,6 +714,7 @@ const ExcalidrawScreenshotEditor = forwardRef<ExcalidrawScreenshotEditorHandle, 
               })
             : [];
         const currentTextStyle = textStyleRef.current;
+        const textOutline = readTextOutline(element?.customData);
         const nextSelection: ExcalidrawSelectionState = element
           ? {
               tool,
@@ -721,6 +753,8 @@ const ExcalidrawScreenshotEditor = forwardRef<ExcalidrawScreenshotEditorHandle, 
                       font: textFontFromValue(element.fontFamily),
                       textAlign: element.textAlign as TextStyle["textAlign"],
                       opacity: element.opacity,
+                      strokeColor: textOutline.color,
+                      strokeWidth: textOutline.width,
                     }
                   : undefined,
             }
