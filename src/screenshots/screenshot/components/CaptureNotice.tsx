@@ -115,8 +115,6 @@ function CaptureNoticeSurface() {
       className={`capture-notice${content.notice.error ? " capture-notice--error" : ""}`}
       role={content.notice.error ? "alert" : "status"}
       aria-live={content.notice.error ? "assertive" : "polite"}
-      onPointerDown={(event) => event.stopPropagation()}
-      onMouseDown={(event) => event.stopPropagation()}
     >
       {content.instruction && content.instruction !== content.notice && (
         <span className="capture-notice__detail">{content.notice.children}</span>

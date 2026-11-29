@@ -4,16 +4,24 @@ import {
   translationConfigured,
   discardCredentialEdits,
 } from "./translationSettingsSave";
+import { resolveTranslationGuide } from "./translationGuides";
 import styles from "./TranslationSettings.module.scss";
 import {
   CopyOutlined,
   CheckOutlined,
   TranslationOutlined,
   ExportOutlined,
+  QuestionCircleOutlined,
 } from "@ant-design/icons";
-import { TranslationTrial, EMPTY_TRIAL, trialValidation } from "./translationTrial";
+import {
+  DEFAULT_TRIAL_TEXT,
+  TRIAL_TEXT_PRESETS,
+  TranslationTrial,
+  EMPTY_TRIAL,
+  trialValidation,
+} from "./translationTrial";
 import { useEffect, useRef, useState } from "react";
-import { Alert, App, Button, Card, Form, Input, Select, Spin, Tag } from "antd";
+import { Alert, App, Button, Card, Form, Input, Modal, Select, Spin, Tag } from "antd";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { usePageActive } from "./PageActivity";
 import { useQueuedAutosave } from "../hooks/useQueuedAutosave";
@@ -23,6 +31,7 @@ import {
   settingsDraft,
   translationSettingsError,
   translationProviderLabel,
+  OPENAI_PRESETS,
   SOURCE_LANGUAGES,
   TARGET_LANGUAGES,
   type TranslationSettings as Settings,
@@ -40,14 +49,17 @@ export default function TranslationSettings() {
   const [dirty, setDirty] = useState(false);
   const [editing, setEditing] = useState(false);
   const [credentialSaving, setCredentialSaving] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const [credentialError, setCredentialError] = useState("");
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [copiedField, setCopiedField] = useState<string | null>(null);
   const drafts = useRef<
     Partial<Record<TranslationSettingsDraft["provider"], TranslationSettingsDraft>>
   >({});
   const operationPending = useRef(false);
   const [linkError, setLinkError] = useState("");
   const [attempt, setAttempt] = useState(0);
-  const [testText, setTestText] = useState("Hello world");
+  const [testText, setTestText] = useState(DEFAULT_TRIAL_TEXT);
   const [trialState, setTrialState] = useState(EMPTY_TRIAL);
   const trialRef = useRef<TranslationTrial | null>(null);
   if (!trialRef.current) trialRef.current = new TranslationTrial(setTrialState);
@@ -113,12 +125,18 @@ export default function TranslationSettings() {
       const patch =
         draft.provider === "baidu"
           ? { baiduAppId: draft.baiduAppId, baiduKey: draft.baiduKey }
-          : { deeplFree: draft.deeplFree, deeplKey: draft.deeplKey };
+          : draft.provider === "openai"
+            ? {
+                openaiBaseUrl: draft.openaiBaseUrl,
+                openaiModel: draft.openaiModel,
+                openaiKey: draft.openaiKey,
+              }
+            : { deeplFree: draft.deeplFree, deeplKey: draft.deeplKey };
       const result = await saveTranslationSettingsPatch({ ...patch, provider: draft.provider });
       setSaved(result);
       setDraft((current) => {
         if (!current) return current;
-        const next = { ...current, baiduKey: null, deeplKey: null };
+        const next = { ...current, baiduKey: null, deeplKey: null, openaiKey: null };
         drafts.current[current.provider] = next;
         return next;
       });
@@ -128,6 +146,27 @@ export default function TranslationSettings() {
     } finally {
       operationPending.current = false;
       setCredentialSaving(false);
+    }
+  };
+  const resetTranslationConfig = async () => {
+    if (operationPending.current) return;
+    operationPending.current = true;
+    setResetting(true);
+    setCredentialError("");
+    setSaveError("");
+    trial.invalidate();
+    try {
+      const result = await translationApi.reset();
+      drafts.current = {};
+      setSaved(result);
+      setDraft(settingsDraft(result));
+      setEditing(true);
+      notification.success({ message: "翻译配置已重置", description: "可重新选择模型并填写 Key。" });
+    } catch (error) {
+      setCredentialError(`重置翻译配置失败：${String(error)}`);
+    } finally {
+      operationPending.current = false;
+      setResetting(false);
     }
   };
   const cancelEdit = () => {
@@ -144,22 +183,50 @@ export default function TranslationSettings() {
     if (!draft || !saved || operationPending.current || provider === draft.provider) return;
     drafts.current[draft.provider] = draft;
     trial.invalidate();
-    const next = {
+    const baseNext = {
       ...settingsDraft(saved),
       ...drafts.current[provider],
       provider,
       source: draft.source,
       target: draft.target,
     };
+    // Auto-select the top recommended preset when switching to OpenAI for the first time.
+    const next =
+      provider === "openai" && !baseNext.openaiBaseUrl.trim() && !baseNext.openaiModel.trim()
+        ? {
+            ...baseNext,
+            openaiBaseUrl: OPENAI_PRESETS[0].baseUrl,
+            openaiModel: OPENAI_PRESETS[0].model,
+          }
+        : baseNext;
     setDraft(next);
-    setEditing(!(provider === "baidu" ? saved.baiduKeyConfigured : saved.deeplKeyConfigured));
+    const nextConfigured =
+      provider === "baidu"
+        ? saved.baiduKeyConfigured
+        : provider === "openai"
+          ? Boolean(
+              saved.openaiBaseUrl?.trim() &&
+                saved.openaiModel?.trim() &&
+                saved.openaiKeyConfigured,
+            )
+          : saved.deeplKeyConfigured;
+    setEditing(!nextConfigured);
     setCredentialError("");
     setLinkError("");
-    const verified = provider === "baidu" ? saved.baiduVerified : saved.deeplVerified;
+    const verified =
+      provider === "baidu"
+        ? saved.baiduVerified
+        : provider === "openai"
+          ? saved.openaiVerified
+          : saved.deeplVerified;
     const unchanged =
       provider === "baidu"
         ? next.baiduKey === null && next.baiduAppId === saved.baiduAppId
-        : next.deeplKey === null && next.deeplFree === saved.deeplFree;
+        : provider === "openai"
+          ? next.openaiKey === null &&
+            next.openaiBaseUrl === (saved.openaiBaseUrl ?? "") &&
+            next.openaiModel === (saved.openaiModel ?? "")
+          : next.deeplKey === null && next.deeplFree === saved.deeplFree;
     if (!verified || !unchanged) return;
     operationPending.current = true;
     setCredentialSaving(true);
@@ -185,6 +252,20 @@ export default function TranslationSettings() {
     setLinkError("");
     void openUrl(url).catch((error) => setLinkError(String(error)));
   };
+  const copyGuideValue = (field: string, value: string, label: string) => {
+    void translationApi
+      .copy(value)
+      .then((ok) => {
+        if (!ok) throw new Error("剪贴板未接受内容");
+        setCopiedField(field);
+        window.setTimeout(() => {
+          setCopiedField((current) => (current === field ? null : current));
+        }, 1400);
+      })
+      .catch((error) =>
+        notification.error({ message: `复制${label}失败`, description: String(error) }),
+      );
+  };
   if (loadError)
     return (
       <Alert
@@ -202,12 +283,33 @@ export default function TranslationSettings() {
       </Spin>
     );
   const baidu = draft.provider === "baidu";
-  const keyField = baidu ? "baiduKey" : "deeplKey";
-  const configured = baidu ? saved.baiduKeyConfigured : saved.deeplKeyConfigured;
+  const openai = draft.provider === "openai";
+  const keyField = baidu ? "baiduKey" : openai ? "openaiKey" : "deeplKey";
+  const configured = baidu
+    ? saved.baiduKeyConfigured
+    : openai
+      ? Boolean(saved.openaiKeyConfigured)
+      : saved.deeplKeyConfigured;
   const keyReady = draft[keyField] === null ? configured : Boolean(draft[keyField]?.trim());
-  const credentialReady = keyReady && (!baidu || Boolean(draft.baiduAppId.trim()));
+  const credentialReady =
+    keyReady &&
+    (!baidu || Boolean(draft.baiduAppId.trim())) &&
+    (!openai || Boolean(draft.openaiBaseUrl.trim() && draft.openaiModel.trim()));
+  const providerVerified = baidu
+    ? saved.baiduVerified
+    : openai
+      ? saved.openaiVerified
+      : saved.deeplVerified;
+  const providerConfigured = baidu
+    ? saved.baiduKeyConfigured
+    : openai
+      ? Boolean(
+          saved.openaiBaseUrl?.trim() && saved.openaiModel?.trim() && saved.openaiKeyConfigured,
+        )
+      : saved.deeplKeyConfigured;
   const settingsError = translationSettingsError(draft);
   const testError = trialValidation(draft, testText);
+  const guide = resolveTranslationGuide(draft);
   const languageLabel = (value: string) =>
     SOURCE_LANGUAGES.find((item) => item.value === value)?.label ?? value;
   const savedLabel = saving
@@ -217,11 +319,29 @@ export default function TranslationSettings() {
       : dirty
         ? "等待保存…"
         : "已自动保存";
-  const applyUrl = baidu
-    ? "https://fanyi-api.baidu.com/manage/developer"
-    : "https://www.deepl.com/pro-api";
+  const applyUrl = guide.keyUrl;
   return (
     <div className={styles.page}>
+      {saved.formatWarning && (
+        <Alert
+          type="warning"
+          showIcon
+          message="发现旧版本或不兼容的翻译配置"
+          description={saved.formatWarning}
+          action={
+            <Button
+              size="small"
+              type="primary"
+              danger
+              loading={resetting}
+              disabled={credentialSaving}
+              onClick={() => void resetTranslationConfig()}
+            >
+              一键重置
+            </Button>
+          }
+        />
+      )}
       <Card
         size="small"
         className={`${styles.card} ${styles.trial}`}
@@ -233,7 +353,12 @@ export default function TranslationSettings() {
             type="primary"
             icon={<TranslationOutlined />}
             loading={trialState.pending}
-            disabled={Boolean(testError || settingsError) || !credentialReady || credentialSaving}
+            disabled={
+              Boolean(testError || settingsError) ||
+              !credentialReady ||
+              credentialSaving ||
+              resetting
+            }
             onClick={test}
           >
             {trialState.error ? "重试翻译" : "测试翻译"}
@@ -246,17 +371,35 @@ export default function TranslationSettings() {
               <span>
                 原文 <small>{languageLabel(draft.source)}</small>
               </span>
-              <Button
-                size="small"
-                type="text"
-                disabled={!testText}
-                onClick={() => {
-                  trial.invalidate();
-                  setTestText("");
-                }}
-              >
-                清空
-              </Button>
+              <div className={styles.paneActions}>
+                <Select
+                  aria-label="选择测试示例"
+                  size="small"
+                  className={styles.presetSelect}
+                  placeholder="切换示例"
+                  value={TRIAL_TEXT_PRESETS.find((item) => item.text === testText)?.id}
+                  options={TRIAL_TEXT_PRESETS.map((item) => ({
+                    value: item.id,
+                    label: item.label,
+                  }))}
+                  onChange={(presetId) => {
+                    const matched = TRIAL_TEXT_PRESETS.find((item) => item.id === presetId);
+                    if (!matched) return;
+                    trial.invalidate();
+                    setTestText(matched.text);
+                  }}
+                />
+                <Button
+                  size="small"
+                  type="text"
+                  onClick={() => {
+                    trial.invalidate();
+                    setTestText(testText ? "" : DEFAULT_TRIAL_TEXT);
+                  }}
+                >
+                  {testText ? "清空" : "填入示例"}
+                </Button>
+              </div>
             </div>
             <Input.TextArea
               aria-label="测试原文"
@@ -330,12 +473,36 @@ export default function TranslationSettings() {
         <Card
           size="small"
           className={`${styles.card} ${styles.serviceConfig}`}
-          title="翻译服务"
+          title={
+            <span className={styles.cardTitleGroup}>
+              <span>翻译服务</span>
+              <Tag color={providerVerified ? "success" : "default"} className={styles.statusTag}>
+                {providerVerified
+                  ? saved.provider === draft.provider
+                    ? "已启用"
+                    : "测试通过"
+                  : providerConfigured
+                    ? "待测试"
+                    : "未配置"}
+              </Tag>
+            </span>
+          }
           aria-label="翻译服务设置"
           extra={
             <div className={styles.headerActions}>
+              <Button
+                type="text"
+                size="small"
+                icon={<QuestionCircleOutlined />}
+                onClick={() => setGuideOpen(true)}
+              >
+                配置教程
+              </Button>
               {editing ? (
                 <div className={styles.editActions}>
+                  <Button size="small" disabled={credentialSaving} onClick={cancelEdit}>
+                    取消
+                  </Button>
                   <Button
                     size="small"
                     type="primary"
@@ -343,6 +510,7 @@ export default function TranslationSettings() {
                     disabled={
                       trialState.pending ||
                       credentialSaving ||
+                      resetting ||
                       (draft[keyField] !== "" && !credentialReady) ||
                       Boolean(settingsError)
                     }
@@ -350,182 +518,243 @@ export default function TranslationSettings() {
                   >
                     保存
                   </Button>
-                  <Button size="small" disabled={credentialSaving} onClick={cancelEdit}>
-                    取消
-                  </Button>
                 </div>
               ) : (
                 <Button
                   size="small"
-                  disabled={credentialSaving}
+                  disabled={credentialSaving || resetting}
                   onClick={() => {
                     setEditing(true);
                     setCredentialError("");
                   }}
                 >
-                  编辑 API 配置
+                  编辑配置
                 </Button>
               )}
-              <Button
-                type="link"
-                size="small"
-                icon={<ExportOutlined />}
-                onClick={() => link(applyUrl)}
-              >
-                申请 API
-              </Button>
             </div>
           }
         >
-          <Form layout="horizontal" size="small" disabled={credentialSaving} className={styles.form}>
-            <div className={styles.serviceRow}>
+          <div className={styles.serviceBody}>
+            <div className={styles.serviceTopBar}>
               <TranslationServicePicker
                 value={draft.provider}
-                busy={credentialSaving}
+                busy={credentialSaving || resetting}
                 className={styles.providerSelect}
                 onSwitch={(provider) => void switchService(provider)}
               />
-              {credentialSaving && (
+              <span className={styles.serviceMeta}>
+                {baidu
+                  ? saved.baiduAppId
+                    ? `App ID：${saved.baiduAppId}`
+                    : "需填写 App ID 与密钥"
+                  : openai
+                    ? saved.openaiModel
+                      ? `当前模型：${saved.openaiModel}`
+                      : "选择推荐模型并填入 API Key"
+                    : saved.deeplFree
+                      ? "API Free 套餐"
+                      : "API Pro 套餐"}
+              </span>
+              {credentialSaving ? (
                 <span className={styles.operationStatus} role="status">
                   <Spin size="small" />
                   正在保存…
                 </span>
+              ) : (
+                <Button
+                  type="link"
+                  size="small"
+                  icon={<ExportOutlined />}
+                  className={styles.applyLink}
+                  onClick={() => link(applyUrl)}
+                >
+                  获取 Key
+                </Button>
               )}
             </div>
-            <div className={styles.summary}>
-              <strong>{translationProviderLabel(draft.provider)}</strong>
-              <Tag
-                color={(baidu ? saved.baiduVerified : saved.deeplVerified) ? "success" : "default"}
-              >
-                {(baidu ? saved.baiduVerified : saved.deeplVerified)
-                  ? saved.provider === draft.provider
-                    ? "已启用"
-                    : "测试通过"
-                  : configured
-                    ? "已保存 · 待测试"
-                    : "未配置"}
-              </Tag>
-              <span>
-                {baidu
-                  ? saved.baiduAppId
-                    ? `App ID：${saved.baiduAppId}`
-                    : "填写 App ID 和密钥"
-                  : saved.deeplFree
-                    ? "API Free"
-                    : "API Pro"}
-              </span>
-            </div>
-            {editing && (
-              <fieldset disabled={credentialSaving} className={styles.credentialFields}>
-                <div className={baidu ? styles.baiduCredentials : styles.deeplCredentials}>
-                  {baidu && (
-                    <Form.Item
-                      label="App ID"
-                      required
-                      validateStatus={settingsError ? "error" : undefined}
-                      help={settingsError || undefined}
+
+            {openai && editing && (
+              <div className={styles.presetGrid} role="radiogroup" aria-label="推荐大模型">
+                {OPENAI_PRESETS.map((preset) => {
+                  const selected =
+                    draft.openaiBaseUrl === preset.baseUrl && draft.openaiModel === preset.model;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      disabled={credentialSaving || resetting}
+                      className={styles.presetCard}
+                      data-selected={selected}
+                      onClick={() =>
+                        change({ openaiBaseUrl: preset.baseUrl, openaiModel: preset.model })
+                      }
                     >
-                      <Input
-                        aria-label="百度 App ID"
-                        maxLength={64}
-                        autoComplete="off"
-                        value={draft.baiduAppId}
-                        placeholder="百度开放平台的 App ID"
-                        onChange={(event) => change({ baiduAppId: event.target.value })}
-                      />
-                    </Form.Item>
-                  )}
-                  <Form.Item label={baidu ? "密钥" : "API Key"} required>
-                    <div className={styles.keyRow}>
-                      <Input.Password
-                        aria-label={baidu ? "百度密钥" : "DeepL API Key"}
-                        autoComplete="new-password"
-                        value={draft[keyField] ?? ""}
-                        placeholder={configured ? "已保存，留空保留原 Key" : "粘贴服务商提供的 Key"}
-                        onChange={(event) => change({ [keyField]: event.target.value || null })}
-                      />
-                      <Button
-                        type="text"
-                        disabled={!configured && draft[keyField] === null}
-                        onClick={() => change({ [keyField]: "" })}
-                      >
-                        清除
-                      </Button>
-                    </div>
-                  </Form.Item>
-                  {!baidu && (
-                    <Form.Item label="API 套餐">
-                      <Select
-                        aria-label="DeepL API 套餐"
-                        value={draft.deeplFree ? "free" : "pro"}
-                        options={[
-                          { value: "free", label: "API Free" },
-                          { value: "pro", label: "API Pro" },
-                        ]}
-                        onChange={(value) => change({ deeplFree: value === "free" })}
-                      />
-                    </Form.Item>
-                  )}
-                </div>
-              </fieldset>
+                      <span className={styles.presetCardHead}>
+                        <strong>{preset.label}</strong>
+                        <Tag color={preset.tagColor} className={styles.presetTag}>
+                          {preset.tag}
+                        </Tag>
+                      </span>
+                      <span className={styles.presetCardSub}>{preset.summary}</span>
+                    </button>
+                  );
+                })}
+              </div>
             )}
-          </Form>
-          {editing && (
-            <div className={styles.configurationNote}>
-              <span>
+
+            {(!openai || !editing) && <p className={styles.briefLine}>{guide.brief}</p>}
+
+            {editing && (
+              <Form
+                layout="vertical"
+                size="small"
+                disabled={credentialSaving || resetting}
+                className={styles.credentialForm}
+              >
+                <fieldset disabled={credentialSaving} className={styles.credentialFields}>
+                  <div
+                    className={
+                      baidu
+                        ? styles.baiduCredentials
+                        : openai
+                          ? styles.openaiCredentials
+                          : styles.deeplCredentials
+                    }
+                  >
+                    {baidu && (
+                      <Form.Item
+                        label="App ID"
+                        required
+                        validateStatus={settingsError ? "error" : undefined}
+                        help={settingsError || undefined}
+                      >
+                        <Input
+                          aria-label="百度 App ID"
+                          maxLength={64}
+                          autoComplete="off"
+                          value={draft.baiduAppId}
+                          placeholder="百度开放平台的纯数字 App ID"
+                          onChange={(event) => change({ baiduAppId: event.target.value })}
+                        />
+                      </Form.Item>
+                    )}
+                    <Form.Item
+                      label={baidu ? "密钥" : "API Key"}
+                      required
+                      className={openai ? styles.openaiSpan : undefined}
+                    >
+                      <div className={styles.keyRow}>
+                        <Input.Password
+                          aria-label={
+                            baidu ? "百度密钥" : openai ? "大模型 API Key" : "DeepL API Key"
+                          }
+                          autoComplete="new-password"
+                          value={draft[keyField] ?? ""}
+                          placeholder={configured ? "已保存，留空保留原 Key" : "粘贴服务商提供的 Key"}
+                          onChange={(event) => change({ [keyField]: event.target.value || null })}
+                        />
+                        <Button
+                          type="text"
+                          disabled={!configured && draft[keyField] === null}
+                          onClick={() => change({ [keyField]: "" })}
+                        >
+                          清除
+                        </Button>
+                      </div>
+                    </Form.Item>
+                    {openai && (
+                      <>
+                        <Form.Item
+                          label="接口地址（Base URL）"
+                          required
+                          validateStatus={settingsError ? "error" : undefined}
+                          help={settingsError || undefined}
+                        >
+                          <Input
+                            aria-label="大模型接口地址"
+                            maxLength={512}
+                            autoComplete="off"
+                            value={draft.openaiBaseUrl}
+                            placeholder="https://api.deepseek.com/v1"
+                            onChange={(event) => change({ openaiBaseUrl: event.target.value })}
+                          />
+                        </Form.Item>
+                        <Form.Item label="模型名称（Model）" required>
+                          <Input
+                            aria-label="大模型名称"
+                            maxLength={256}
+                            autoComplete="off"
+                            value={draft.openaiModel}
+                            placeholder="deepseek-chat / openrouter/free"
+                            onChange={(event) => change({ openaiModel: event.target.value })}
+                          />
+                        </Form.Item>
+                      </>
+                    )}
+                    {!baidu && !openai && (
+                      <Form.Item label="API 套餐">
+                        <Select
+                          aria-label="DeepL API 套餐"
+                          value={draft.deeplFree ? "free" : "pro"}
+                          options={[
+                            { value: "free", label: "API Free" },
+                            { value: "pro", label: "API Pro" },
+                          ]}
+                          onChange={(value) => change({ deeplFree: value === "free" })}
+                        />
+                      </Form.Item>
+                    )}
+                  </div>
+                </fieldset>
+              </Form>
+            )}
+            {editing && (
+              <p className={styles.configurationNote}>
                 {draft[keyField] === ""
                   ? "保存后将清除当前服务的 Key。"
-                  : "凭据以明文保存在本机配置中，输入框仅隐藏显示。"}
-              </span>
-              <span>{baidu ? "需开通通用文本翻译 API" : "API Free 也需要申请自己的 Key"}</span>
-            </div>
-          )}
-          {credentialError && (
-            <Alert
-              type="error"
-              showIcon
-              message="配置未保存"
-              description={credentialError}
-              action={
-                <Button
-                  size="small"
-                  disabled={credentialSaving || Boolean(settingsError)}
-                  onClick={() => void saveCredentials()}
-                >
-                  重试
-                </Button>
-              }
-            />
-          )}
-          {linkError && (
-            <Alert
-              type="error"
-              showIcon
-              message="无法打开申请页面"
-              description={linkError}
-              action={
-                <Button
-                  size="small"
-                  onClick={() =>
-                    void translationApi
-                      .copy(applyUrl)
-                      .then((ok) => {
-                        if (!ok) throw new Error("剪贴板未接受链接");
-                        notification.success({ message: "链接已复制" });
-                      })
-                      .catch((error) =>
-                        notification.error({ message: "复制链接失败", description: String(error) }),
-                      )
-                  }
-                >
-                  复制链接
-                </Button>
-              }
-            />
-          )}
-          {!baidu && saved.credentialError && (
-            <Alert type="warning" showIcon message={saved.credentialError} />
-          )}
+                  : openai
+                    ? "凭据仅保存在本机配置中；点击上方「测试翻译」通过后自动启用。"
+                    : baidu
+                      ? "凭据仅保存在本机配置中，需在百度控制台开通通用文本翻译 API。"
+                      : "凭据仅保存在本机配置中，API Free 套餐同样需要申请独立 Key。"}
+              </p>
+            )}
+            {credentialError && (
+              <Alert
+                type="error"
+                showIcon
+                message="配置未保存"
+                description={credentialError}
+                action={
+                  <Button
+                    size="small"
+                    disabled={credentialSaving || Boolean(settingsError)}
+                    onClick={() => void saveCredentials()}
+                  >
+                    重试
+                  </Button>
+                }
+              />
+            )}
+            {linkError && (
+              <Alert
+                type="error"
+                showIcon
+                message="无法打开申请页面"
+                description={linkError}
+                action={
+                  <Button
+                    size="small"
+                    onClick={() => copyGuideValue("applyUrl", applyUrl, "链接")}
+                  >
+                    复制链接
+                  </Button>
+                }
+              />
+            )}
+          </div>
         </Card>
         <Card
           size="small"
@@ -576,6 +805,83 @@ export default function TranslationSettings() {
           )}
         </Card>
       </div>
+      <Modal
+        open={guideOpen}
+        onCancel={() => setGuideOpen(false)}
+        footer={null}
+        width={480}
+        destroyOnHidden
+        title={
+          <span className={styles.modelBriefText}>
+            <span>{guide.title} · 配置教程</span>
+            {guide.tag && (
+              <Tag color={guide.tagColor} className={styles.presetTag}>
+                {guide.tag}
+              </Tag>
+            )}
+          </span>
+        }
+      >
+        <div className={styles.guideModal}>
+          <p className={styles.guideLead}>{guide.brief}</p>
+          <p className={styles.guidePricing}>{guide.pricingNote}</p>
+          <ol className={styles.guideSteps}>
+            {guide.steps.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ol>
+          {(guide.baseUrl || guide.model) && (
+            <div className={styles.guideCopyList}>
+              {guide.baseUrl && (
+                <div className={styles.guideCopyItem}>
+                  <span className={styles.guideCopyLabel}>接口地址</span>
+                  <code>{guide.baseUrl}</code>
+                  <Button
+                    size="small"
+                    type="text"
+                    icon={copiedField === "baseUrl" ? <CheckOutlined /> : <CopyOutlined />}
+                    onClick={() => copyGuideValue("baseUrl", guide.baseUrl!, "接口地址")}
+                  >
+                    {copiedField === "baseUrl" ? "已复制" : "复制"}
+                  </Button>
+                </div>
+              )}
+              {guide.model && (
+                <div className={styles.guideCopyItem}>
+                  <span className={styles.guideCopyLabel}>模型名称</span>
+                  <code>{guide.model}</code>
+                  <Button
+                    size="small"
+                    type="text"
+                    icon={copiedField === "model" ? <CheckOutlined /> : <CopyOutlined />}
+                    onClick={() => copyGuideValue("model", guide.model!, "模型名称")}
+                  >
+                    {copiedField === "model" ? "已复制" : "复制"}
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+          {guide.tip && <p className={styles.guideTip}>提示：{guide.tip}</p>}
+          <div className={styles.guideActions}>
+            <Button
+              type="primary"
+              size="small"
+              icon={<ExportOutlined />}
+              onClick={() => link(guide.keyUrl)}
+            >
+              {guide.keyUrlLabel}
+            </Button>
+            <Button
+              size="small"
+              icon={copiedField === "keyUrl" ? <CheckOutlined /> : <CopyOutlined />}
+              onClick={() => copyGuideValue("keyUrl", guide.keyUrl, "申请链接")}
+            >
+              {copiedField === "keyUrl" ? "已复制链接" : "复制 Key 网址"}
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }

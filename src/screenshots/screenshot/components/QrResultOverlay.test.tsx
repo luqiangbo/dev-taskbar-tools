@@ -67,20 +67,20 @@ describe("每个二维码中心的简洁结果", () => {
     expect(pending).not.toContain("未发现二维码");
     expect(pending).not.toMatch(/重\s*试/);
   });
-  it("空结果交给统一提示，并保留重新识别入口", () => {
+  it("空结果仅展示简洁状态提示，不在提示条中堆叠操作按钮", () => {
     const empty = renderToStaticMarkup(<QrResultOverlay {...props} />);
     expect(empty).toContain("未发现二维码");
     expect(empty).toContain('data-capture-notice="true"');
     expect(empty).toContain('data-progress="false"');
     expect(empty).toContain('data-error="false"');
-    expect(empty).toMatch(/重\s*试/);
+    expect(empty).not.toMatch(/重\s*试/);
   });
-  it("失败原因交给统一错误提示，并保留重试按钮", () => {
+  it("失败原因交给统一错误提示，仅展示纯文本消息", () => {
     const failed = renderToStaticMarkup(<QrResultOverlay {...props} error="识别失败" />);
     expect(failed).toContain("识别失败");
     expect(failed).toContain('data-capture-notice="true"');
     expect(failed).toContain('data-progress="false"');
     expect(failed).toContain('data-error="true"');
-    expect(failed).toMatch(/重\s*试/);
+    expect(failed).not.toMatch(/重\s*试/);
   });
 });

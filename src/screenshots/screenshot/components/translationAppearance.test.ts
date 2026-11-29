@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   fitTranslationText,
+  probeRightWhitespace,
+  refineOcrBlockInkRect,
   sampleTranslationBackground,
   sampleTranslationStyle,
   translationExportBackground,
@@ -65,6 +67,103 @@ describe("原位置译文排版", () => {
     expect(sampled.color).toBe("rgb(25, 113, 194)");
     expect(sampled.fontWeight).toBe(400);
     expect(sampled.inkRect).toMatchObject({ x: 8, y: 6, width: 21, height: 13 });
+
+    const tightened = refineOcrBlockInkRect(
+      { width, height, data },
+      { text: "Link", x: 4, y: 2, width: 32, height: 20, confidence: 0.98 },
+    );
+    expect(tightened.x).toBe(7);
+    expect(tightened.y).toBe(5);
+    expect(tightened.width).toBe(23);
+    expect(tightened.height).toBe(15);
+  });
+  it("右侧空白探测会在遇到相邻文字或图标前停止，渐变背景识别上下边缘色差", () => {
+    const width = 120;
+    const height = 30;
+    const data = new Uint8ClampedArray(width * height * 4);
+    for (let y = 0; y < height; y++) {
+      const shade = 220 + Math.round((y / (height - 1)) * 28);
+      for (let x = 0; x < width; x++) {
+        const offset = (y * width + x) * 4;
+        data[offset] = shade;
+        data[offset + 1] = shade;
+        data[offset + 2] = shade;
+        data[offset + 3] = 255;
+      }
+    }
+    const styled = sampleTranslationStyle(
+      { width, height, data },
+      { x: 10, y: 4, width: 40, height: 22 },
+    );
+    expect(styled.gradient).not.toBeNull();
+
+    // Flat background for whitespace probing with a dark icon at x = 80
+    const flat = new Uint8ClampedArray(width * height * 4).fill(245);
+    for (let y = 4; y < 24; y++) {
+      const offset = (y * width + 80) * 4;
+      flat[offset] = 30;
+      flat[offset + 1] = 30;
+      flat[offset + 2] = 30;
+    }
+    const extraBeforeIcon = probeRightWhitespace(
+      { width, height, data: flat },
+      { x: 10, y: 4, width: 40, height: 20 },
+      [],
+      [245, 245, 245],
+    );
+    expect(extraBeforeIcon).toBe(30);
+
+    const extraBeforeNeighbor = probeRightWhitespace(
+      { width, height, data: flat },
+      { x: 10, y: 4, width: 40, height: 20 },
+      [{ x: 64, y: 4, width: 20, height: 20 }],
+      [245, 245, 245],
+    );
+    expect(extraBeforeNeighbor).toBe(10);
+  });
+  it("右侧空白探测会在相邻块和异色像素前安全停止，且墨迹裁剪能收紧 OCR 外扩边框", () => {
+    const width = 160;
+    const height = 40;
+    const data = new Uint8ClampedArray(width * height * 4).fill(245);
+    // Paint a dark obstacle at x = 110
+    for (let y = 0; y < height; y++) {
+      const offset = (y * width + 110) * 4;
+      data[offset] = 20;
+      data[offset + 1] = 20;
+      data[offset + 2] = 20;
+    }
+    const extraBeforeObstacle = probeRightWhitespace(
+      { width, height, data },
+      { x: 10, y: 10, width: 60, height: 18 },
+      [],
+      [245, 245, 245],
+    );
+    expect(extraBeforeObstacle).toBe(40);
+    const extraBeforeNeighbor = probeRightWhitespace(
+      { width, height, data },
+      { x: 10, y: 10, width: 60, height: 18 },
+      [{ x: 96, y: 10, width: 40, height: 18 }],
+      [245, 245, 245],
+    );
+    expect(extraBeforeNeighbor).toBe(22);
+
+    // Paint tight dark text inside [16..56, 13..25] inside a wider OCR box [10..66, 8..30]
+    for (let y = 13; y <= 25; y++) {
+      for (let x = 16; x <= 56; x += 4) {
+        const offset = (y * width + x) * 4;
+        data[offset] = 20;
+        data[offset + 1] = 20;
+        data[offset + 2] = 20;
+      }
+    }
+    const refined = refineOcrBlockInkRect(
+      { width, height, data },
+      { text: "Settings", x: 10, y: 8, width: 56, height: 22, confidence: 0.98 },
+    );
+    expect(refined.x).toBe(15);
+    expect(refined.y).toBe(12);
+    expect(refined.width).toBeLessThan(46);
+    expect(refined.height).toBeLessThan(18);
   });
   it("导出固定当前显示背景，之后切回原文不改变已取得的快照", () => {
     const original = { id: "original" } as unknown as HTMLCanvasElement;
@@ -142,6 +241,105 @@ describe("原位置译文排版", () => {
       expect(originalContext.fillRect).not.toHaveBeenCalled();
       expect(originalContext.fillText).not.toHaveBeenCalled();
       expect(original.blocks[0].text).toBe("Original");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+  it("遮罩绘制启用柔和边缘羽化，窄按钮触发圆角底衬绘制且同列菜单字号对齐", () => {
+    const shadowSnapshots: Array<{ color: string; blur: number }> = [];
+    const roundRectCalls: number[][] = [];
+    const context = {
+      font: "",
+      textBaseline: "",
+      fillStyle: "",
+      strokeStyle: "",
+      lineWidth: 1,
+      shadowColor: "transparent",
+      shadowBlur: 0,
+      shadowOffsetX: 0,
+      shadowOffsetY: 0,
+      measureText: (text: string) => {
+        const size = Number(context.font.match(/([\d.]+)px/)?.[1] ?? 10);
+        return {
+          width: Array.from(text).length * size,
+          actualBoundingBoxAscent: size * 0.8,
+          actualBoundingBoxDescent: size * 0.2,
+          fontBoundingBoxAscent: size * 0.8,
+          fontBoundingBoxDescent: size * 0.2,
+        };
+      },
+      drawImage: vi.fn(),
+      fillRect: vi.fn(() => {
+        if (context.shadowBlur > 0) {
+          shadowSnapshots.push({ color: context.shadowColor, blur: context.shadowBlur });
+        }
+      }),
+      roundRect: vi.fn((x: number, y: number, w: number, h: number, r: number) => {
+        roundRectCalls.push([x, y, w, h, r]);
+      }),
+      fill: vi.fn(),
+      stroke: vi.fn(),
+      fillText: vi.fn(),
+      save: vi.fn(),
+      beginPath: vi.fn(),
+      rect: vi.fn(),
+      clip: vi.fn(),
+      restore: vi.fn(() => {
+        context.shadowBlur = 0;
+        context.shadowColor = "transparent";
+      }),
+    };
+    const canvas = { width: 0, height: 0, getContext: () => context };
+    // Dark pixels with an obstacle immediately to the right of the narrow button so right-whitespace expansion cannot fire.
+    const width = 260;
+    const height = 120;
+    const data = new Uint8ClampedArray(width * height * 4);
+    for (let i = 0; i < width * height; i++) {
+      data[i * 4] = 30;
+      data[i * 4 + 1] = 34;
+      data[i * 4 + 2] = 40;
+      data[i * 4 + 3] = 255;
+    }
+    for (let y = 0; y < height; y++) {
+      const offset = (y * width + 52) * 4;
+      data[offset] = 240;
+      data[offset + 1] = 240;
+      data[offset + 2] = 240;
+    }
+    const base = {
+      width,
+      height,
+      getContext: () => ({ getImageData: () => ({ width, height, data }) }),
+    } as unknown as HTMLCanvasElement;
+    vi.stubGlobal("document", { createElement: () => canvas });
+    try {
+      const original = {
+        text: "Run\nOpen\nSave As",
+        engine: "onnx" as const,
+        blocks: [
+          { text: "Run", x: 20, y: 12, width: 30, height: 20, confidence: 1 },
+          { text: "Open", x: 100, y: 12, width: 64, height: 20, confidence: 1 },
+          { text: "Save As", x: 100, y: 38, width: 64, height: 20, confidence: 1 },
+        ],
+      };
+      const appearance = buildTranslationAppearance(
+        base,
+        original,
+        [
+          { id: 0, text: "运行调试" },
+          { id: 1, text: "打开" },
+          { id: 2, text: "另存为全部" },
+        ],
+        undefined,
+        1,
+      );
+      expect(shadowSnapshots.length).toBeGreaterThanOrEqual(3);
+      expect(shadowSnapshots[0].blur).toBeGreaterThanOrEqual(1);
+      expect(appearance.layouts[0].pill).toBeDefined();
+      expect(roundRectCalls.length).toBe(1);
+      expect(context.stroke).toHaveBeenCalledTimes(1);
+      // Menu siblings [1] and [2] are harmonized to a unified font size.
+      expect(appearance.layouts[1].fontSize).toBeCloseTo(appearance.layouts[2].fontSize, 2);
     } finally {
       vi.unstubAllGlobals();
     }

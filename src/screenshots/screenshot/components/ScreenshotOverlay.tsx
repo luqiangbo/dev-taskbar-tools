@@ -1,7 +1,7 @@
 import CaptureNotice, { CaptureNoticeScope } from "./CaptureNotice";
 import type { QrDecodeResult } from "../../../api/screenshotTypes";
 import { QrResultOverlay } from "./QrResultOverlay";
-import { translationExportBackground } from "./translationAppearance";
+import { translationExportBackground, type TranslationPair } from "./translationAppearance";
 import { useScreenshotTranslation } from "../hooks/useScreenshotTranslation";
 import { useAutomaticOcr } from "../hooks/useAutomaticOcr";
 import { OcrSelectionLayer, selectedOcrText } from "./OcrSelectionLayer";
@@ -1652,6 +1652,8 @@ function ScreenshotOverlay(): React.JSX.Element {
     shotBaseRef.current,
     recognizeSelection,
   );
+  const hoveredTranslationPairRef = useRef<{ original: string; translated: string } | null>(null);
+  if (!translation.visible) hoveredTranslationPairRef.current = null;
   translationCanvasRef.current = translationExportBackground(
     null,
     translation.appearance,
@@ -1894,6 +1896,11 @@ function ScreenshotOverlay(): React.JSX.Element {
           if (key && generation === captureGenerationRef.current && result === ocrResultRef.current)
             setError(`复制文字失败：${String(error)}`);
         });
+    },
+    hoveredTranslationPair: () =>
+      canSelectOcr && translation.visible ? hoveredTranslationPairRef.current : null,
+    copyHoveredTranslation: (text, kind) => {
+      translation.copyHoveredPair(text, kind, window.api.copyText);
     },
     copyPickerHex: () => void copyPickerHex(),
     exitPicker: () => {
@@ -4035,8 +4042,13 @@ function ScreenshotOverlay(): React.JSX.Element {
                 <OcrSelectionLayer
                   result={translation.appearance?.result ?? ocrPanel.result}
                   layouts={translation.appearance?.layouts}
+                  pairs={translation.appearance?.pairs}
+                  baseCanvas={shotBaseRef.current}
                   width={crop.outputWidth}
                   height={crop.outputHeight}
+                  onHoverPairChange={(pair) => {
+                    hoveredTranslationPairRef.current = pair;
+                  }}
                 />
               );
             })()}
@@ -4801,22 +4813,12 @@ function ScreenshotOverlay(): React.JSX.Element {
                   : ocrPanel.result?.text.trim()
                     ? "选字后 Ctrl+C 复制"
                     : "未识别到文字"}
-            {ocrPanel.error && (
-              <Button size="small" onClick={recognizeSelection}>
-                重试
-              </Button>
-            )}
           </CaptureNotice>
         )}
       {phase === "editing" && translation.feedback && (
         <CaptureNotice progress={translation.running} error={translation.failed}>
           {translation.running && <Spin size="small" />}
           {translation.feedback}
-          {translation.failed && (
-            <Button size="small" onClick={translation.toggle}>
-              重试
-            </Button>
-          )}
         </CaptureNotice>
       )}
       {phase === "editing" && ocrPanelOpen && ocrRunning && (

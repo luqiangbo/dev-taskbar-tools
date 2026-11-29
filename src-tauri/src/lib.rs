@@ -23,6 +23,7 @@ mod legacy_key_mapping;
 mod network_monitor;
 mod ocr;
 mod ocr_engine_state;
+mod ocr_spacing;
 mod raw_input;
 mod runtime_health;
 mod runtime_logs;

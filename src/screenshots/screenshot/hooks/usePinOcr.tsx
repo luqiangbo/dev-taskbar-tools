@@ -1,6 +1,6 @@
 import CaptureNotice from "../components/CaptureNotice";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Button, Spin } from "antd";
+import { Spin } from "antd";
 import { invokeCommand } from "../../../api/ipc";
 import type { OcrResult } from "../../../api/screenshotTypes";
 
@@ -100,7 +100,6 @@ export function PinOcrText({
 }
 
 export function usePinOcr(pinId: string, imageUrl: string) {
-  const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<{
     pending: boolean;
     result: OcrResult | null;
@@ -151,7 +150,7 @@ export function usePinOcr(pinId: string, imageUrl: string) {
     return () => {
       disposed = true;
     };
-  }, [pinId, imageUrl, attempt]);
+  }, [pinId, imageUrl]);
   useEffect(() => {
     let disposed = false,
       timer = 0;
@@ -218,11 +217,6 @@ export function usePinOcr(pinId: string, imageUrl: string) {
             </>
           ) : (
             feedback || (state.error ? `识别失败：${state.error}` : "未识别到文字")
-          )}
-          {state.error && (
-            <Button size="small" onClick={() => setAttempt((n) => n + 1)}>
-              重试
-            </Button>
           )}
         </CaptureNotice>
       )}

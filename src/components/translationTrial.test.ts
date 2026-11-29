@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { TranslationTrial, trialValidation } from "./translationTrial";
+import {
+  DEFAULT_TRIAL_TEXT,
+  TRIAL_TEXT_PRESETS,
+  TranslationTrial,
+  trialValidation,
+} from "./translationTrial";
 import type { TranslationSettingsDraft } from "../api/translation";
 
 const draft: TranslationSettingsDraft = {
@@ -8,8 +13,11 @@ const draft: TranslationSettingsDraft = {
   target: "zh",
   deeplFree: true,
   baiduAppId: "123456",
+  openaiBaseUrl: "",
+  openaiModel: "",
   deeplKey: null,
   baiduKey: null,
+  openaiKey: null,
 };
 const settle = async () => {
   for (let i = 0; i < 8; i++) await Promise.resolve();
@@ -102,7 +110,12 @@ describe("翻译设置中的实际试译", () => {
     await settle();
     expect(execute).not.toHaveBeenCalled();
     expect(trialValidation({ ...draft, baiduAppId: "invalid-id" }, "Hello")).toContain("App ID");
-    expect(trialValidation(draft, "Hello")).toBe("");
+    expect(TRIAL_TEXT_PRESETS.length).toBeGreaterThanOrEqual(5);
+    expect(new Set(TRIAL_TEXT_PRESETS.map((item) => item.id)).size).toBe(TRIAL_TEXT_PRESETS.length);
+    for (const preset of TRIAL_TEXT_PRESETS) {
+      expect(trialValidation(draft, preset.text)).toBe("");
+    }
+    expect(DEFAULT_TRIAL_TEXT).toContain("Ctrl+Shift+P");
   });
   it("离开页面后忽略迟到的成功及复制反馈", async () => {
     const update = vi.fn();

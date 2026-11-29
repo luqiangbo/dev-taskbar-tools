@@ -22,7 +22,6 @@ export function QrResultOverlay({
   pending,
   error,
   onClose,
-  onRetry,
   copy,
 }: QrResultOverlayProps) {
   const revision = useRef(0);
@@ -73,11 +72,6 @@ export function QrResultOverlay({
               {pending && <Spin size="small" />}
               {stateText}
             </span>
-            {!pending && (
-              <Button size="small" onClick={onRetry}>
-                重试
-              </Button>
-            )}
           </CaptureNotice>
         ) : (
           result.codes.map((code, index) => {

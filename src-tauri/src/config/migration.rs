@@ -245,7 +245,7 @@ fn normalize_hex_color(value: &str) -> Option<String> {
 }
 
 pub(crate) fn normalize_loaded_config(config: &mut AppConfig) {
-    config.translation_config.migrate_legacy_key();
+    config.translation_config.inspect_loaded_format();
     if let Some(legacy) = config.legacy_presentation_config.take() {
         config.key_visualizer_config.clicks = legacy.clicks;
         config.key_visualizer_config.highlight = legacy.highlight;

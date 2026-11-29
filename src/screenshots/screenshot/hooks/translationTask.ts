@@ -4,12 +4,19 @@ import type {
   TranslationBlock,
   TranslationSettings,
 } from "../../../api/translation";
+import {
+  mergeTranslationParagraphs,
+  type ParagraphImagePixels,
+  type TranslationParagraph,
+} from "../components/translationParagraphs";
+import { partitionGlossaryBlocks } from "../components/translationGlossary";
 
 export interface InlineTranslationState {
   phase: "idle" | "waiting-ocr" | "pending" | "ready" | "error" | "empty";
   visible: boolean;
   error: string;
   blocks: TranslationBlock[] | null;
+  paragraphs: TranslationParagraph[] | null;
   source: OcrResult | null;
 }
 export const EMPTY_TRANSLATION: InlineTranslationState = {
@@ -17,6 +24,7 @@ export const EMPTY_TRANSLATION: InlineTranslationState = {
   visible: false,
   error: "",
   blocks: null,
+  paragraphs: null,
   source: null,
 };
 
@@ -60,11 +68,11 @@ export class TranslationTask {
     source: OcrResult,
     settings: () => Promise<TranslationSettings>,
     execute: (request: BlockTranslationRequest) => Promise<TranslationBlock[]>,
+    image?: ParagraphImagePixels | null,
   ) {
     if (this.state.phase !== "waiting-ocr") return;
-    const blocks = source.blocks
-      .map((block, id) => ({ id, text: block.text }))
-      .filter((block) => block.text.trim());
+    const paragraphs = mergeTranslationParagraphs(source.blocks, image);
+    const blocks = paragraphs.map((paragraph) => ({ id: paragraph.id, text: paragraph.text }));
     if (!blocks.length) {
       this.publish({ ...EMPTY_TRANSLATION, phase: "empty" });
       return;
@@ -74,24 +82,30 @@ export class TranslationTask {
       return;
     }
     const generation = ++this.generation;
-    this.publish({ ...EMPTY_TRANSLATION, phase: "pending", source });
+    this.publish({ ...EMPTY_TRANSLATION, phase: "pending", source, paragraphs });
     void Promise.resolve().then(async () => {
       if (generation !== this.generation) return;
       try {
         const config = await settings();
         if (generation !== this.generation) return;
-        const translated = await execute({
-          blocks,
-          provider: config.provider,
-          source: config.source,
-          target: config.target,
-        });
+        const { resolved, pending } = partitionGlossaryBlocks(blocks, config.target);
+        const remote =
+          pending.length > 0
+            ? await execute({
+                blocks: pending,
+                provider: config.provider,
+                source: config.source,
+                target: config.target,
+              })
+            : [];
         if (generation !== this.generation) return;
-        const mapped = new Map(translated.map((block) => [block.id, block.text]));
+        const mapped = new Map<number, TranslationBlock>();
+        for (const block of resolved) mapped.set(block.id, block);
+        for (const block of remote) mapped.set(block.id, block);
         if (
+          remote.length !== pending.length ||
           mapped.size !== blocks.length ||
-          translated.length !== blocks.length ||
-          blocks.some((block) => !mapped.get(block.id)?.trim())
+          blocks.some((block) => !mapped.get(block.id)?.text.trim())
         ) {
           throw new Error("译文文字块不完整，请重试");
         }
@@ -100,7 +114,13 @@ export class TranslationTask {
           visible: true,
           error: "",
           source,
-          blocks: blocks.map((block) => ({ id: block.id, text: mapped.get(block.id)! })),
+          paragraphs,
+          blocks: blocks.map((block) => {
+            const entry = mapped.get(block.id)!;
+            return entry.fixedSource?.trim()
+              ? { id: block.id, text: entry.text, fixedSource: entry.fixedSource.trim() }
+              : { id: block.id, text: entry.text };
+          }),
         });
       } catch (error) {
         if (generation === this.generation) this.fail(String(error));

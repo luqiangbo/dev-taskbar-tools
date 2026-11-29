@@ -1,7 +1,7 @@
 import { loadView } from "../utils/loadView";
 import { lazy, memo, Suspense, useMemo, useState, type ReactNode } from "react";
 import { Card, Col, Row, Segmented, Spin, Typography } from "antd";
-import { ArrowDownOutlined, ArrowUpOutlined, DashboardOutlined } from "@ant-design/icons";
+import { ArrowDown, ArrowUp, Battery, BatteryCharging, Cpu, MemoryStick } from "lucide-react";
 import RuntimeLogPanel from "./RuntimeLogPanel";
 import type { SysStatus } from "../types";
 import { formatSpeed } from "../utils/format";
@@ -81,7 +81,7 @@ function Dashboard({ status, freshness, samples, archive }: Props) {
       <Row gutter={gutter}>
         <Col xs={24} sm={12} lg={6}>
           <MetricCard
-            icon={<ArrowUpOutlined />}
+            icon={<ArrowUp size={18} strokeWidth={1.9} />}
             label={
               !status ? "实时上传" : status.network_available ? "实时上传" : "上传（网卡不可用）"
             }
@@ -90,7 +90,7 @@ function Dashboard({ status, freshness, samples, archive }: Props) {
         </Col>
         <Col xs={24} sm={12} lg={6}>
           <MetricCard
-            icon={<ArrowDownOutlined />}
+            icon={<ArrowDown size={18} strokeWidth={1.9} />}
             label={
               !status ? "实时下载" : status.network_available ? "实时下载" : "下载（网卡不可用）"
             }
@@ -99,14 +99,14 @@ function Dashboard({ status, freshness, samples, archive }: Props) {
         </Col>
         <Col xs={24} sm={12} lg={6}>
           <MetricCard
-            icon={<DashboardOutlined />}
+            icon={<Cpu size={18} strokeWidth={1.85} />}
             label="CPU 占用"
             value={status?.cpu_usage == null ? "—" : `${status.cpu_usage.toFixed(0)}%`}
           />
         </Col>
         <Col xs={24} sm={12} lg={6}>
           <MetricCard
-            icon={<DashboardOutlined />}
+            icon={<MemoryStick size={18} strokeWidth={1.85} />}
             label="内存占用"
             value={status == null ? "—" : `${status.memory_usage.toFixed(0)}%`}
           />
@@ -114,7 +114,13 @@ function Dashboard({ status, freshness, samples, archive }: Props) {
         {status?.battery && (
           <Col xs={24} sm={12} lg={6}>
             <MetricCard
-              icon={<DashboardOutlined />}
+              icon={
+                status.battery.charging ? (
+                  <BatteryCharging size={18} strokeWidth={1.85} />
+                ) : (
+                  <Battery size={18} strokeWidth={1.85} />
+                )
+              }
               label={status.battery.charging ? "电池（充电中）" : "电池"}
               value={`${status.battery.percentage.toFixed(0)}%`}
             />

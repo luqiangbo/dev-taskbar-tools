@@ -18,7 +18,7 @@ const settings = () =>
     target: "zh",
     deeplFree: true,
     baiduAppId: "123456",
-    credentialError: null,
+    formatWarning: null,
     deeplKeyConfigured: false,
     baiduKeyConfigured: false,
   });
@@ -132,5 +132,89 @@ describe("原文和译文切换", () => {
     pendingTask.hide();
     expect(pendingTask.state.phase).toBe("idle");
     expect(pendingTask.state.visible).toBe(false);
+  });
+  it("英文软件菜单命中本地词典时不发远端请求，混合场景仅请求未命中块并按原序合并", async () => {
+    const menuOnly: OcrResult = {
+      engine: "onnx",
+      text: "File\nView\nRun",
+      blocks: [
+        { text: "File", confidence: 1, x: 0, y: 0, width: 40, height: 18 },
+        { text: "View", confidence: 1, x: 0, y: 24, width: 40, height: 18 },
+        { text: "Run", confidence: 1, x: 0, y: 48, width: 40, height: 18 },
+      ],
+    };
+    const executeMenu = vi.fn();
+    const menuTask = new TranslationTask(vi.fn());
+    menuTask.toggle();
+    menuTask.start(menuOnly, settings, executeMenu);
+    await settle();
+    expect(executeMenu).not.toHaveBeenCalled();
+    expect(menuTask.state.phase).toBe("ready");
+    expect(menuTask.state.blocks).toEqual([
+      { id: 0, text: "文件" },
+      { id: 1, text: "视图" },
+      { id: 2, text: "运行" },
+    ]);
+
+    const mixed: OcrResult = {
+      engine: "onnx",
+      text: "Save As...\nCustom action",
+      blocks: [
+        { text: "Save As...", confidence: 1, x: 0, y: 0, width: 70, height: 18 },
+        { text: "Custom action", confidence: 1, x: 0, y: 36, width: 120, height: 18 },
+      ],
+    };
+    const executeMixed = vi.fn().mockResolvedValue([{ id: 1, text: "自定义操作" }]);
+    const mixedTask = new TranslationTask(vi.fn());
+    mixedTask.toggle();
+    mixedTask.start(mixed, settings, executeMixed);
+    await settle();
+    expect(executeMixed).toHaveBeenCalledOnce();
+    expect(executeMixed.mock.calls[0][0].blocks).toEqual([{ id: 1, text: "Custom action" }]);
+    expect(mixedTask.state.blocks).toEqual([
+      { id: 0, text: "另存为…" },
+      { id: 1, text: "自定义操作" },
+    ]);
+  });
+  it("透传大模型返回的 fixedSource 原文纠偏结果", async () => {
+    const messy: OcrResult = {
+      engine: "onnx",
+      text: "Ihavereadtheguidelines",
+      blocks: [
+        { text: "Ihavereadtheguidelines", confidence: 0.9, x: 40, y: 10, width: 220, height: 18 },
+      ],
+    };
+    const openaiSettings = () =>
+      Promise.resolve<TranslationSettings>({
+        provider: "openai",
+        source: "auto",
+        target: "zh",
+        deeplFree: true,
+        baiduAppId: "",
+        openaiBaseUrl: "https://openrouter.ai/api/v1",
+        openaiModel: "openrouter/free",
+        formatWarning: null,
+        deeplKeyConfigured: false,
+        baiduKeyConfigured: false,
+        openaiKeyConfigured: true,
+      });
+    const execute = vi.fn().mockResolvedValue([
+      {
+        id: 0,
+        text: "我已阅读贡献指南",
+        fixedSource: "I have read the guidelines",
+      },
+    ]);
+    const task = new TranslationTask(vi.fn());
+    task.toggle();
+    task.start(messy, openaiSettings, execute);
+    await settle();
+    expect(task.state.blocks).toEqual([
+      {
+        id: 0,
+        text: "我已阅读贡献指南",
+        fixedSource: "I have read the guidelines",
+      },
+    ]);
   });
 });

@@ -27,6 +27,8 @@ interface Options {
   ocr?: () => void;
   selectedOcrText?: () => string;
   copyOcrSelection?: (text: string) => void;
+  hoveredTranslationPair?: () => { original: string; translated: string } | null;
+  copyHoveredTranslation?: (text: string, kind: "translated" | "original") => void;
   changeTool?: (tool: string) => void;
 }
 
@@ -45,6 +47,8 @@ export function overlayKeyAction(
   | "pin"
   | "ocr"
   | "copy-ocr-selection"
+  | "copy-hovered-translated"
+  | "copy-hovered-original"
   | `tool:${string}`
   | null {
   if (event.isComposing || event.key === "Process") return null;
@@ -69,6 +73,16 @@ export function overlayKeyAction(
   if (options.phase === "editing" && options.shotReady) {
     if (modifier && !event.shiftKey && key === "s" && options.save) return "save";
     if (modifier && !event.shiftKey && key === "t" && options.pin) return "pin";
+    if (
+      !modifier &&
+      !event.altKey &&
+      key === "c" &&
+      options.tool !== "picker" &&
+      !options.selectedOcrText?.() &&
+      options.hoveredTranslationPair?.()
+    ) {
+      return event.shiftKey ? "copy-hovered-original" : "copy-hovered-translated";
+    }
     if (!modifier && !event.altKey && event.shiftKey && key === "c" && options.ocr) return "ocr";
     if (!modifier && !event.altKey && event.shiftKey && options.changeTool) {
       const tools: Record<string, string> = {
@@ -134,7 +148,13 @@ export function useOverlayKeyboard(options: Options): void {
       else if (action === "ocr") options.ocr?.();
       else if (action === "copy-ocr-selection")
         options.copyOcrSelection?.(options.selectedOcrText?.() ?? "");
-      else if (action.startsWith("tool:")) options.changeTool?.(action.slice(5));
+      else if (action === "copy-hovered-translated") {
+        const pair = options.hoveredTranslationPair?.();
+        if (pair) options.copyHoveredTranslation?.(pair.translated, "translated");
+      } else if (action === "copy-hovered-original") {
+        const pair = options.hoveredTranslationPair?.();
+        if (pair) options.copyHoveredTranslation?.(pair.original, "original");
+      } else if (action.startsWith("tool:")) options.changeTool?.(action.slice(5));
       else options.copyPickerHex();
     };
     window.addEventListener("keydown", onKeyDown, true);

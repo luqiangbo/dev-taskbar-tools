@@ -12,11 +12,29 @@ export interface TranslationTextLayout {
   selectionOffsetY: number;
   lines: string[];
   color: string;
+  /** Subtle rounded pill backdrop used only when a narrow UI label cannot fit at readable size. */
+  pill?: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    background: string;
+    border: string;
+  };
 }
 
 export interface TranslationLayoutOptions {
   inkRect?: { x: number; y: number; width: number; height: number } | null;
   fontWeight?: number;
+  sourceLineHeight?: number;
+  extraRightWidth?: number;
+  isParagraph?: boolean;
+  /** Optional ceiling used by menu-group harmonization to align sibling font sizes. */
+  maxFontSizeOverride?: number;
+  /** Minimum readable font size before activating a compact rounded pill backdrop. */
+  minReadableFontSize?: number;
+  canvasBounds?: { width: number; height: number };
+  pillStyle?: { background: string; border: string };
 }
 
 type Measure = (text: string, size: number) => number;
@@ -177,35 +195,113 @@ export function layoutTranslationText(
 ): Omit<TranslationTextLayout, "color"> {
   const ink = options?.inkRect ?? null;
   const fontWeight = options?.fontWeight ?? 400;
-  const source = fitTranslationText(original, rect.width, rect.height, measure);
-  const padX = ink ? 0 : Math.min(source.fontSize * 0.12, rect.width * 0.05);
-  const padY = ink ? 0 : Math.min(source.fontSize * 0.08, rect.height * 0.05);
-  const horizontalLeft = ink ? Math.max(rect.x, ink.x) : rect.x + padX;
-  const availableWidth = Math.max(
+  const isParagraph = options?.isParagraph ?? false;
+  const extraRight = Math.max(0, options?.extraRightWidth ?? 0);
+  const sourceHeight = options?.sourceLineHeight ?? rect.height;
+
+  const source = isParagraph
+    ? { fontSize: Math.max(8, sourceHeight * 0.82) }
+    : fitTranslationText(original, rect.width, rect.height, measure);
+  const padX = ink || isParagraph ? 0 : Math.min(source.fontSize * 0.12, rect.width * 0.05);
+  const padY = ink || isParagraph ? 0 : Math.min(source.fontSize * 0.08, rect.height * 0.05);
+  const horizontalLeft = ink && !isParagraph ? Math.max(rect.x, ink.x) : rect.x + padX;
+  const baseWidth = Math.max(
     1,
-    ink ? rect.x + rect.width - horizontalLeft : rect.width - padX * 2,
+    ink && !isParagraph ? rect.x + rect.width - horizontalLeft : rect.width - padX * 2,
   );
-  const targetMaxSize = ink
-    ? estimateFontSizeFromInk(original, ink.height, rect.height)
-    : source.fontSize;
-  const singleLineBudget = Math.max(rect.height - padY * 2, targetMaxSize * 1.25);
-  const singleTry = fitTranslationText(
-    translated,
-    availableWidth,
-    singleLineBudget,
-    measure,
-    targetMaxSize,
-  );
-  const fit =
-    singleTry.lines.length === 1 && singleTry.fontSize <= rect.height
-      ? singleTry
-      : fitTranslationText(
-          translated,
-          availableWidth,
-          Math.max(1, rect.height - padY * 2),
-          measure,
-          targetMaxSize,
-        );
+  const rawTargetMaxSize =
+    ink && !isParagraph
+      ? estimateFontSizeFromInk(original, ink.height, rect.height)
+      : isParagraph && ink
+        ? estimateFontSizeFromInk(original, Math.min(ink.height, sourceHeight), sourceHeight)
+        : source.fontSize;
+  const targetMaxSize =
+    options?.maxFontSizeOverride !== undefined
+      ? Math.min(rawTargetMaxSize, options.maxFontSizeOverride)
+      : rawTargetMaxSize;
+
+  let activeWidth = baseWidth;
+  let usedPill = false;
+  let fit: ReturnType<typeof fitTranslationText>;
+  if (isParagraph) {
+    // Keep paragraph font close to original line size and reflow naturally inside the merged box.
+    fit = fitTranslationText(
+      translated,
+      activeWidth,
+      Math.max(1, rect.height - padY * 2),
+      measure,
+      targetMaxSize,
+    );
+  } else {
+    const singleLineBudget = Math.max(rect.height - padY * 2, targetMaxSize * 1.25);
+    let singleTry = fitTranslationText(
+      translated,
+      baseWidth,
+      singleLineBudget,
+      measure,
+      targetMaxSize,
+    );
+    // If a narrow UI/menu label had to shrink noticeably and clean whitespace exists to the right,
+    // safely expand into that whitespace so translated text keeps the original menu font size.
+    if (extraRight > 2 && singleTry.fontSize < targetMaxSize * 0.92) {
+      const expandedWidth = baseWidth + extraRight;
+      const expandedTry = fitTranslationText(
+        translated,
+        expandedWidth,
+        singleLineBudget,
+        measure,
+        targetMaxSize,
+      );
+      if (expandedTry.lines.length === 1 && expandedTry.fontSize > singleTry.fontSize) {
+        const needed = Math.ceil(measure(expandedTry.lines[0].trimEnd(), expandedTry.fontSize)) + 2;
+        activeWidth = Math.max(baseWidth, Math.min(expandedWidth, needed));
+        singleTry = expandedTry;
+      }
+    }
+    fit =
+      singleTry.lines.length === 1 && singleTry.fontSize <= rect.height
+        ? singleTry
+        : fitTranslationText(
+            translated,
+            activeWidth,
+            Math.max(1, rect.height - padY * 2),
+            measure,
+            targetMaxSize,
+          );
+
+    // Min-size readability protection: when a tiny button/tab forces translated text to shrink
+    // below a legible floor, expand into a compact rounded pill badge instead of ant-sized glyphs.
+    const minReadable = options?.minReadableFontSize ?? 0;
+    if (
+      minReadable > 0 &&
+      options?.pillStyle &&
+      fit.fontSize < minReadable &&
+      fit.fontSize < targetMaxSize * 0.92 &&
+      rect.height >= minReadable * 1.15
+    ) {
+      const protectedSize = Math.min(Math.max(targetMaxSize, rect.height * 0.78), minReadable);
+      const canvasW = options.canvasBounds?.width ?? rect.x + rect.width + protectedSize * 6;
+      const neededWidth = Math.ceil(measure(translated, protectedSize)) + 2;
+      const maxPillTextWidth = Math.max(
+        activeWidth,
+        Math.min(canvasW - 12, Math.max(rect.width * 2.5, rect.width + protectedSize * 6)),
+      );
+      const pillTextWidth = Math.max(activeWidth, Math.min(maxPillTextWidth, neededWidth));
+      const pillFit = fitTranslationText(
+        translated,
+        pillTextWidth,
+        Math.max(rect.height, protectedSize * 1.35),
+        measure,
+        protectedSize,
+      );
+      if (pillFit.fontSize > fit.fontSize * 1.06) {
+        fit = pillFit;
+        activeWidth = pillTextWidth;
+        usedPill = true;
+      }
+    }
+  }
+
   const height = fit.lines.length * fit.lineHeight;
   const values = fit.lines.filter(Boolean).map((line) => metrics?.(line, fit.fontSize));
   const ascent = Math.max(fit.fontSize * 0.8, ...values.map((value) => value?.ascent ?? 0));
@@ -217,8 +313,8 @@ export function layoutTranslationText(
   const baseline = Math.max(ascent, Math.min(fit.lineHeight - descent, naturalBaseline));
 
   let x = horizontalLeft;
-  let width = availableWidth;
-  if (ink && fit.lines.length === 1) {
+  let width = activeWidth;
+  if (!usedPill && ink && !isParagraph && fit.lines.length === 1 && activeWidth === baseWidth) {
     const leftMargin = ink.x - rect.x;
     const rightMargin = rect.x + rect.width - (ink.x + ink.width);
     const centeredInBox =
@@ -235,7 +331,7 @@ export function layoutTranslationText(
   }
 
   let y: number;
-  if (fit.lines.length === 1) {
+  if (fit.lines.length === 1 && !isParagraph) {
     if (ink) {
       const inkCenterY = ink.y + ink.height / 2;
       const glyphCenterOffset = baseline - (ascent - descent) / 2;
@@ -247,6 +343,39 @@ export function layoutTranslationText(
     y = rect.y + padY;
   }
 
+  let pill: TranslationTextLayout["pill"];
+  if (usedPill && options?.pillStyle) {
+    const pillPadX = Math.max(3, Math.round(fit.fontSize * 0.35));
+    const pillPadY = Math.max(2, Math.round(fit.fontSize * 0.18));
+    const measuredLineW = Math.max(
+      ...fit.lines.map((line) => measure(line.trimEnd(), fit.fontSize)),
+      1,
+    );
+    const textBoxW = Math.min(activeWidth, Math.ceil(measuredLineW) + 2);
+    const pillW = textBoxW + pillPadX * 2;
+    const pillH = height + pillPadY * 2;
+    const anchorCenterX = ink ? ink.x + ink.width / 2 : rect.x + rect.width / 2;
+    const maxPillX = options.canvasBounds
+      ? Math.max(2, options.canvasBounds.width - pillW - 2)
+      : Number.POSITIVE_INFINITY;
+    const maxPillY = options.canvasBounds
+      ? Math.max(2, options.canvasBounds.height - pillH - 2)
+      : Number.POSITIVE_INFINITY;
+    const pillX = Math.max(2, Math.min(maxPillX, anchorCenterX - pillW / 2));
+    const pillY = Math.max(2, Math.min(maxPillY, y - pillPadY));
+    x = pillX + pillPadX;
+    y = pillY + pillPadY;
+    width = textBoxW;
+    pill = {
+      x: pillX,
+      y: pillY,
+      width: pillW,
+      height: pillH,
+      background: options.pillStyle.background,
+      border: options.pillStyle.border,
+    };
+  }
+
   return {
     ...fit,
     fontWeight,
@@ -256,5 +385,84 @@ export function layoutTranslationText(
     height,
     baseline,
     selectionOffsetY: baseline - naturalBaseline,
+    ...(pill ? { pill } : {}),
   };
+}
+
+export interface MenuHarmonizeEntry {
+  rect: { x: number; y: number; width: number; height: number };
+  isParagraph: boolean;
+  layout: TranslationTextLayout;
+  refit: (maxFontSize: number) => TranslationTextLayout;
+}
+
+function areMenuSiblings(a: MenuHarmonizeEntry, b: MenuHarmonizeEntry): boolean {
+  const maxH = Math.max(a.rect.height, b.rect.height);
+  const minH = Math.min(a.rect.height, b.rect.height);
+  if (Math.abs(a.rect.height - b.rect.height) > maxH * 0.28) return false;
+
+  const top = a.rect.y <= b.rect.y ? a : b;
+  const bottom = top === a ? b : a;
+  const gap = bottom.rect.y - (top.rect.y + top.rect.height);
+  if (gap < -minH * 0.15 || gap > maxH * 2.4) return false;
+
+  const aRight = a.rect.x + a.rect.width;
+  const bRight = b.rect.x + b.rect.width;
+  const horizontalOverlap = Math.min(aRight, bRight) - Math.max(a.rect.x, b.rect.x);
+  if (horizontalOverlap <= 0) return false;
+
+  const alignTol = Math.max(12, minH * 0.85);
+  const leftAligned = Math.abs(a.rect.x - b.rect.x) <= alignTol;
+  const rightAligned = Math.abs(aRight - bRight) <= alignTol;
+  const centerAligned =
+    Math.abs(a.rect.x + a.rect.width / 2 - (b.rect.x + b.rect.width / 2)) <= alignTol;
+  return leftAligned || rightAligned || centerAligned;
+}
+
+/**
+ * Unifies font sizes across vertically stacked, sibling-aligned single-line UI menu/list items
+ * so translated menus share a crisp, consistent visual typography scale.
+ */
+export function harmonizeMenuLayouts(entries: readonly MenuHarmonizeEntry[]): TranslationTextLayout[] {
+  const result = entries.map((entry) => entry.layout);
+  const candidates = entries
+    .map((entry, index) => ({ entry, index }))
+    .filter(({ entry }) => !entry.isParagraph && entry.layout.lines.length === 1 && !entry.layout.pill);
+  if (candidates.length < 2) return result;
+
+  const visited = new Set<number>();
+  for (let i = 0; i < candidates.length; i++) {
+    if (visited.has(i)) continue;
+    const queue = [i];
+    visited.add(i);
+    const group: typeof candidates = [];
+    while (queue.length > 0) {
+      const currentIdx = queue.shift()!;
+      const current = candidates[currentIdx];
+      group.push(current);
+      for (let j = 0; j < candidates.length; j++) {
+        if (visited.has(j)) continue;
+        if (areMenuSiblings(current.entry, candidates[j].entry)) {
+          visited.add(j);
+          queue.push(j);
+        }
+      }
+    }
+    if (group.length < 2) continue;
+
+    const sizes = group.map((item) => item.entry.layout.fontSize).sort((a, b) => a - b);
+    const mid = Math.floor(sizes.length / 2);
+    const median = sizes.length % 2 === 1 ? sizes[mid] : (sizes[mid - 1] + sizes[mid]) / 2;
+    const outlierFloor = group.length >= 3 ? median * 0.55 : 0;
+    const normalSizes = sizes.filter((size) => size >= outlierFloor);
+    const unified = normalSizes.length > 0 ? Math.min(...normalSizes) : sizes[0];
+    if (sizes[sizes.length - 1] - unified <= 0.5) continue;
+
+    for (const item of group) {
+      if (item.entry.layout.fontSize > unified + 0.25) {
+        result[item.index] = item.entry.refit(unified);
+      }
+    }
+  }
+  return result;
 }

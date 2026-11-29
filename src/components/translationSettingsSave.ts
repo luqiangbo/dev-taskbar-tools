@@ -26,9 +26,17 @@ export function createTranslationSettingsWriter(api = translationApi) {
 export const saveTranslationSettingsPatch = createTranslationSettingsWriter();
 
 export function translationConfigured(settings: TranslationSettings) {
-  return settings.provider === "baidu"
-    ? Boolean(settings.baiduAppId && settings.baiduKeyConfigured)
-    : settings.deeplKeyConfigured;
+  if (settings.provider === "baidu") {
+    return Boolean(settings.baiduAppId && settings.baiduKeyConfigured);
+  }
+  if (settings.provider === "openai") {
+    return Boolean(
+      settings.openaiBaseUrl?.trim() &&
+        settings.openaiModel?.trim() &&
+        settings.openaiKeyConfigured,
+    );
+  }
+  return settings.deeplKeyConfigured;
 }
 
 export function discardCredentialEdits(

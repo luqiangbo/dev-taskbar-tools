@@ -19,6 +19,63 @@ export interface TranslationTrialState {
   error: string;
   copy: "idle" | "copied" | "failed";
 }
+export interface TrialTextPreset {
+  id: string;
+  label: string;
+  text: string;
+}
+
+export const TRIAL_TEXT_PRESETS: readonly TrialTextPreset[] = [
+  {
+    id: "dev-ui",
+    label: "开发文档与菜单",
+    text: [
+      "Before committing changes, run the linter to catch unused variables and formatting issues.",
+      'Toggle "Word Wrap" under View > Appearance, or press Ctrl+Shift+P to open the Command Palette.',
+      "When rate limits are reached, the client falls back to exponential backoff without dropping queued requests.",
+      "Ensure the link is not a duplicate of an existing entry and follows the contribution guidelines.",
+    ].join("\n"),
+  },
+  {
+    id: "error-diag",
+    label: "报错与弹窗提示",
+    text: [
+      "Failed to bind local port 5173: another process is already listening on this address.",
+      "Check your firewall rules or run the application as Administrator, then click Retry.",
+      "Configuration file C:\\Users\\dev\\config.json could not be parsed; previous settings were preserved.",
+    ].join("\n"),
+  },
+  {
+    id: "academic",
+    label: "论文长难句",
+    text: [
+      "Although lightweight optical character recognition models achieve low latency on edge devices, they frequently omit inter-word spaces in dense dark-mode interfaces.",
+      "By combining layout-aware line grouping with context-sensitive neural translation, our pipeline preserves visual hierarchy while substantially improving terminological consistency.",
+    ].join("\n"),
+  },
+  {
+    id: "changelog",
+    label: "更新日志与邮件",
+    text: [
+      "Release v2.4.0 introduces atomic JSON persistence, faster window resizing, and hover-to-peek bilingual cards.",
+      "Breaking change: legacy encrypted credentials are no longer migrated automatically; please reset and re-enter your API key.",
+      "Thanks for the thorough review—I have addressed all comments and updated the regression tests accordingly.",
+    ].join("\n"),
+  },
+  {
+    id: "ocr-glued",
+    label: "OCR 无空格纠偏",
+    text: [
+      "Ihavereadthecontributionguidelines",
+      "ThetoolisAI-relatedandusefulfordevelopers",
+      "Ihaveaddedashort,cleardescriptionofthetool",
+      "Thetitleofthelinkisproperlycapitalized",
+    ].join("\n"),
+  },
+];
+
+export const DEFAULT_TRIAL_TEXT = TRIAL_TEXT_PRESETS[0].text;
+
 export const EMPTY_TRIAL: TranslationTrialState = {
   pending: false,
   result: null,

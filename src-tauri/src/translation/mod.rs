@@ -1,6 +1,6 @@
 mod blocks;
+mod openai;
 mod providers;
-mod secret;
 pub mod settings;
 #[cfg(test)]
 mod tests;
@@ -40,10 +40,14 @@ pub(crate) fn save_settings(
 ) -> Result<SettingsView, String> {
     let _mutation = state.lock_mutation()?;
     let mut next = state.config.lock().map_err(|_| "配置状态已损坏")?.clone();
-    let previous_provider = next.translation_config.provider;
-    next.translation_config = settings::apply(&next.translation_config, draft)?;
-    if !settings::verified(&next.translation_config, next.translation_config.provider) {
-        next.translation_config.provider = previous_provider;
+    if draft.reset {
+        next.translation_config = TranslationConfig::default();
+    } else {
+        let previous_provider = next.translation_config.provider;
+        next.translation_config = settings::apply(&next.translation_config, draft)?;
+        if !settings::verified(&next.translation_config, next.translation_config.provider) {
+            next.translation_config.provider = previous_provider;
+        }
     }
     crate::config::save(&state.config_path, &next)?;
     let result = SettingsView::from(&next.translation_config);
@@ -108,9 +112,12 @@ fn trial_request(config: &TranslationConfig, text: String) -> Result<Translation
 }
 
 #[derive(Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TranslationBlock {
     pub id: u32,
     pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fixed_source: Option<String>,
 }
 
 #[derive(Deserialize)]

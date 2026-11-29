@@ -16,7 +16,7 @@ it("服务是否启用由后端测试状态决定，保存表单不伪造测试�
     baiduKeyConfigured: true,
     deeplKeyConfigured: false,
     deeplFree: true,
-    credentialError: null,
+    formatWarning: null,
     baiduVerified: true,
     deeplVerified: false,
   };
@@ -36,7 +36,7 @@ describe("翻译设置分别保存", () => {
       baiduKeyConfigured: false,
       deeplKeyConfigured: false,
       deeplFree: true,
-      credentialError: null,
+      formatWarning: null,
     };
     const save = vi.fn(async (draft) => {
       current = {
@@ -67,7 +67,7 @@ describe("翻译设置分别保存", () => {
       baiduKeyConfigured: true,
       deeplKeyConfigured: true,
       deeplFree: true,
-      credentialError: null,
+      formatWarning: null,
     } as TranslationSettings;
     const save = vi
       .fn()
@@ -93,7 +93,7 @@ it("首次未配置展开，保存后摘要可用，取消编辑恢复凭据但�
     baiduKeyConfigured: false,
     deeplKeyConfigured: false,
     deeplFree: true,
-    credentialError: null,
+    formatWarning: null,
   };
   expect(translationConfigured(saved)).toBe(false);
   const configured = { ...saved, baiduAppId: "123", baiduKeyConfigured: true };
@@ -103,8 +103,29 @@ it("首次未配置展开，保存后摘要可用，取消编辑恢复凭据但�
     source: "en",
     target: "ja",
     baiduAppId: "999",
+    openaiBaseUrl: "",
+    openaiModel: "",
     baiduKey: "unsaved",
     deeplKey: null,
+    openaiKey: null,
   });
   expect(reverted).toMatchObject({ baiduAppId: "123", baiduKey: null, source: "en", target: "ja" });
+  expect(
+    translationConfigured({
+      ...saved,
+      provider: "openai",
+      openaiBaseUrl: "https://openrouter.ai/api/v1",
+      openaiModel: "openrouter/free",
+      openaiKeyConfigured: false,
+    }),
+  ).toBe(false);
+  expect(
+    translationConfigured({
+      ...saved,
+      provider: "openai",
+      openaiBaseUrl: "https://api.deepseek.com/v1",
+      openaiModel: "deepseek-chat",
+      openaiKeyConfigured: true,
+    }),
+  ).toBe(true);
 });

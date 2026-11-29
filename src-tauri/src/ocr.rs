@@ -17,11 +17,15 @@ use tokio::sync::oneshot;
 
 const MAX_IMAGE_EDGE: u32 = 2_048;
 const MIN_RESIZED_EDGE: u32 = 96;
-const SMALL_OCR_LONG_EDGE: u32 = 480;
-const SMALL_OCR_SHORT_EDGE: u32 = 140;
+const SMALL_OCR_LONG_EDGE: u32 = 900;
+const SMALL_OCR_SHORT_EDGE: u32 = 520;
 const SMALL_OCR_TARGET_SHORT: f64 = 180.0;
+const MEDIUM_OCR_UPSCALE: f64 = 1.35;
+const MEDIUM_OCR_MAX_LONG_EDGE: f64 = 1_280.0;
 const SMALL_OCR_MAX_UPSAMPLED_EDGE: f64 = 1_600.0;
 const OCR_BORDER_PAD: u32 = 12;
+const DARK_THEME_MEDIAN_LUMA_MAX: u8 = 108;
+const DARK_THEME_CONTRAST_SPAN_MIN: u8 = 24;
 const MIN_OCR_CONFIDENCE: f32 = 0.45;
 const MIN_SINGLE_SYMBOL_CONFIDENCE: f32 = 0.72;
 const ENGINE_ID: &str = "onnx";
@@ -154,7 +158,8 @@ fn normalize_lines(lines: impl IntoIterator<Item = String>) -> String {
 }
 
 fn normalized_block_text(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
+    let compact = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    crate::ocr_spacing::restore_english_spaces(&compact)
 }
 
 #[derive(Clone)]
@@ -250,18 +255,66 @@ fn pad_edges_for_onnx(image: &image::DynamicImage, pad: u32) -> image::DynamicIm
     image::DynamicImage::ImageRgb8(dst)
 }
 
+fn normalize_dark_theme_for_ocr(image: image::DynamicImage) -> image::DynamicImage {
+    let rgb = image.to_rgb8();
+    let (w, h) = rgb.dimensions();
+    if w == 0 || h == 0 {
+        return image;
+    }
+    let step_x = (w / 64).max(1);
+    let step_y = (h / 64).max(1);
+    let mut lumas = Vec::with_capacity(4096);
+    for y in (0..h).step_by(step_y as usize) {
+        for x in (0..w).step_by(step_x as usize) {
+            let p = rgb.get_pixel(x, y);
+            let luma = ((u32::from(p[0]) * 77 + u32::from(p[1]) * 150 + u32::from(p[2]) * 29) >> 8)
+                as u8;
+            lumas.push(luma);
+        }
+    }
+    if lumas.is_empty() {
+        return image;
+    }
+    lumas.sort_unstable();
+    let median = lumas[lumas.len() / 2];
+    let p10 = lumas[lumas.len() / 10];
+    let p90 = lumas[(lumas.len() * 9) / 10];
+    if median >= DARK_THEME_MEDIAN_LUMA_MAX
+        || p90.saturating_sub(p10) < DARK_THEME_CONTRAST_SPAN_MIN
+    {
+        return image;
+    }
+    let mut inverted = rgb;
+    for pixel in inverted.pixels_mut() {
+        pixel[0] = 255 - pixel[0];
+        pixel[1] = 255 - pixel[1];
+        pixel[2] = 255 - pixel[2];
+    }
+    image::DynamicImage::ImageRgb8(inverted)
+}
+
 fn prepare_for_onnx(image: image::DynamicImage) -> (image::DynamicImage, (f32, f32), (f32, f32)) {
     let original_w = image.width().max(1);
     let original_h = image.height().max(1);
-    let mut working = resize_for_onnx(image);
+    let mut working = normalize_dark_theme_for_ocr(resize_for_onnx(image));
     let w = working.width().max(1);
     let h = working.height().max(1);
     let shortest = w.min(h);
     let longest = w.max(h);
-    if longest < SMALL_OCR_LONG_EDGE || (shortest < SMALL_OCR_SHORT_EDGE && longest <= 1_024) {
+    if longest < 480 || (shortest < 140 && longest <= 1_024) {
         let desired = (SMALL_OCR_TARGET_SHORT / shortest as f64).clamp(1.25, 2.0);
         let max_scale = (SMALL_OCR_MAX_UPSAMPLED_EDGE / longest as f64).max(1.0);
         let scale = desired.min(max_scale);
+        if scale > 1.05 {
+            working = working.resize(
+                (w as f64 * scale).round().max(1.0) as u32,
+                (h as f64 * scale).round().max(1.0) as u32,
+                image::imageops::FilterType::Triangle,
+            );
+        }
+    } else if longest <= SMALL_OCR_LONG_EDGE && shortest <= SMALL_OCR_SHORT_EDGE {
+        let max_scale = (MEDIUM_OCR_MAX_LONG_EDGE / longest as f64).max(1.0);
+        let scale = MEDIUM_OCR_UPSCALE.min(max_scale);
         if scale > 1.05 {
             working = working.resize(
                 (w as f64 * scale).round().max(1.0) as u32,
@@ -780,5 +833,29 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec!["左上", "右上", "第二行"]
         );
+    }
+
+    #[test]
+    fn dark_theme_screenshots_invert_for_ocr_while_light_theme_stays_unchanged() {
+        let mut dark = image::RgbImage::from_pixel(64, 32, image::Rgb([24, 28, 36]));
+        for x in 8..56 {
+            for y in 10..22 {
+                dark.put_pixel(x, y, image::Rgb([220, 224, 232]));
+            }
+        }
+        let normalized_dark =
+            normalize_dark_theme_for_ocr(image::DynamicImage::ImageRgb8(dark)).to_rgb8();
+        assert_eq!(normalized_dark.get_pixel(0, 0), &image::Rgb([231, 227, 219]));
+        assert_eq!(normalized_dark.get_pixel(12, 14), &image::Rgb([35, 31, 23]));
+
+        let mut light = image::RgbImage::from_pixel(64, 32, image::Rgb([248, 248, 248]));
+        for x in 8..56 {
+            for y in 10..22 {
+                light.put_pixel(x, y, image::Rgb([25, 25, 25]));
+            }
+        }
+        let normalized_light =
+            normalize_dark_theme_for_ocr(image::DynamicImage::ImageRgb8(light)).to_rgb8();
+        assert_eq!(normalized_light.get_pixel(0, 0), &image::Rgb([248, 248, 248]));
     }
 }

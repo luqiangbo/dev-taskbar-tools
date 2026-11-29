@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   fitTranslationText,
+  harmonizeMenuLayouts,
   layoutTranslationText,
   wrapTranslationText,
 } from "./translationTextLayout";
@@ -45,6 +46,35 @@ describe("贴近原文的译文排版", () => {
     );
     const lineWidth = measure(centered.lines[0], centered.fontSize);
     expect(centered.x + lineWidth / 2).toBeCloseTo(60, 1);
+  });
+  it("窄菜单标签在右侧有安全空白时可扩宽保字号，合并段落保持原行字号不放大", () => {
+    const tight = layoutTranslationText(
+      "Edit",
+      "编辑菜单项",
+      { x: 10, y: 10, width: 48, height: 20 },
+      measure,
+    );
+    const expanded = layoutTranslationText(
+      "Edit",
+      "编辑菜单项",
+      { x: 10, y: 10, width: 48, height: 20 },
+      measure,
+      undefined,
+      { extraRightWidth: 60 },
+    );
+    expect(expanded.fontSize).toBeGreaterThan(tight.fontSize);
+    expect(expanded.width).toBeGreaterThan(48);
+
+    const paragraph = layoutTranslationText(
+      "This is a long wrapped English paragraph spanning four lines of text.",
+      "这是一段合并后更紧凑的中文译文。",
+      { x: 20, y: 20, width: 320, height: 96 },
+      measure,
+      undefined,
+      { isParagraph: true, sourceLineHeight: 18 },
+    );
+    expect(paragraph.fontSize).toBeLessThanOrEqual(18);
+    expect(paragraph.y).toBe(20);
   });
   it("多行靠上、长译文完整容纳，显式空行保留", () => {
     const text = "第一行\n\n第二行较长的文字";
@@ -113,5 +143,74 @@ describe("贴近原文的译文排版", () => {
     expect(layout.baseline + layout.fontSize * 0.2).toBeLessThanOrEqual(layout.lineHeight);
     const naturalBaseline = (layout.lineHeight - layout.fontSize * 1.4) / 2 + layout.fontSize;
     expect(naturalBaseline + layout.selectionOffsetY).toBeCloseTo(layout.baseline);
+  });
+  it("同列英文菜单项自动统一译文字号，且极端窄项不拖垮整列字号", () => {
+    const rects = [
+      { x: 16, y: 10, width: 120, height: 22, original: "Open", translated: "打开" },
+      { x: 16, y: 38, width: 120, height: 22, original: "Save", translated: "保存" },
+      { x: 16, y: 66, width: 120, height: 22, original: "Save As", translated: "另存为…" },
+      { x: 16, y: 94, width: 120, height: 22, original: "Shortcuts", translated: "键盘快捷方式设置项" },
+    ];
+    const entries = rects.map((item) => {
+      const make = (maxFontSizeOverride?: number) => ({
+        ...layoutTranslationText(item.original, item.translated, item, measure, undefined, {
+          maxFontSizeOverride,
+        }),
+        color: "#171717",
+      });
+      return { rect: item, isParagraph: false, layout: make(), refit: make };
+    });
+    expect(entries[0].layout.fontSize).toBeGreaterThan(entries[3].layout.fontSize);
+
+    const harmonized = harmonizeMenuLayouts(entries);
+    expect(harmonized[0].fontSize).toBeCloseTo(harmonized[3].fontSize, 2);
+    expect(harmonized[1].fontSize).toBeCloseTo(harmonized[3].fontSize, 2);
+    expect(harmonized[2].fontSize).toBeCloseTo(harmonized[3].fontSize, 2);
+
+    // An extreme outlier below 0.55 * median must not pull down the normal sibling items.
+    const withOutlier = [
+      ...rects.slice(0, 3),
+      {
+        x: 16,
+        y: 94,
+        width: 120,
+        height: 22,
+        original: "Long",
+        translated: "这是一条异常超长导致字号被极度压缩的菜单项文案内容",
+      },
+    ].map((item) => {
+      const make = (maxFontSizeOverride?: number) => ({
+        ...layoutTranslationText(item.original, item.translated, item, measure, undefined, {
+          maxFontSizeOverride,
+        }),
+        color: "#171717",
+      });
+      return { rect: item, isParagraph: false, layout: make(), refit: make };
+    });
+    const harmonizedOutlier = harmonizeMenuLayouts(withOutlier);
+    expect(harmonizedOutlier[0].fontSize).toBeGreaterThan(12);
+    expect(harmonizedOutlier[0].fontSize).toBeCloseTo(harmonizedOutlier[1].fontSize, 2);
+    expect(
+      Math.abs(harmonizedOutlier[0].fontSize - harmonizedOutlier[2].fontSize),
+    ).toBeLessThanOrEqual(0.5);
+  });
+  it("极窄按钮译文触发最小可读字号保护并生成不越界的圆角底衬", () => {
+    const layout = layoutTranslationText(
+      "Run",
+      "运行调试",
+      { x: 10, y: 12, width: 28, height: 20 },
+      measure,
+      undefined,
+      {
+        minReadableFontSize: 11,
+        canvasBounds: { width: 200, height: 80 },
+        pillStyle: { background: "rgba(30, 30, 30, 0.94)", border: "rgba(255, 255, 255, 0.24)" },
+      },
+    );
+    expect(layout.fontSize).toBeGreaterThanOrEqual(10.9);
+    expect(layout.pill).toBeDefined();
+    expect(layout.pill!.x).toBeGreaterThanOrEqual(2);
+    expect(layout.pill!.x + layout.pill!.width).toBeLessThanOrEqual(198);
+    expect(layout.pill!.background).toBe("rgba(30, 30, 30, 0.94)");
   });
 });

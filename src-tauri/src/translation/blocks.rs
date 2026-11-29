@@ -319,6 +319,17 @@ async fn run(
     request: BlockTranslationRequest,
 ) -> Result<Vec<TranslationBlock>, String> {
     validate(&request)?;
+    if request.provider == Provider::Openai {
+        let client = client()?;
+        return super::openai::translate_openai_blocks(
+            &client,
+            config,
+            request.source,
+            request.target,
+            &request.blocks,
+        )
+        .await;
+    }
     let key = match request.provider {
         Provider::Baidu => config
             .baidu_key
@@ -330,6 +341,7 @@ async fn run(
             .as_deref()
             .filter(|key| !key.trim().is_empty())
             .ok_or("请在翻译设置中填写 DeepL API Key")?,
+        Provider::Openai => unreachable!(),
     };
     if request.provider == Provider::Baidu && config.baidu_app_id.is_empty() {
         return Err("请在翻译设置中填写百度 App ID".into());
@@ -415,6 +427,7 @@ pub(super) fn merge_parts(
         .map(|block| TranslationBlock {
             id: block.id,
             text: String::new(),
+            fixed_source: None,
         })
         .collect::<Vec<_>>();
     for (index, part) in parts.iter().enumerate() {
@@ -431,7 +444,8 @@ pub(super) async fn translate_many(
     request: BlockTranslationRequest,
 ) -> Result<Vec<TranslationBlock>, String> {
     let provider = request.provider;
-    tokio::time::timeout(Duration::from_secs(30), run(config, request))
+    let timeout_secs = if provider == Provider::Openai { 45 } else { 30 };
+    tokio::time::timeout(Duration::from_secs(timeout_secs), run(config, request))
         .await
         .map_err(|_| format!("{} · 翻译超时，请重试", provider.label()))?
         .map_err(|error| format!("{} · {error}", provider.label()))

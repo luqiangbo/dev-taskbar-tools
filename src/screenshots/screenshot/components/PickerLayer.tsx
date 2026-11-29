@@ -1,6 +1,6 @@
 import CaptureNotice from "./CaptureNotice";
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
-import { Alert, Button, Spin } from "antd";
+import { Spin } from "antd";
 import { sceneCoordsToViewportCoords, viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { captureAnnotationCanvas } from "./captureAnnotationCanvas";
@@ -36,7 +36,6 @@ export function PickerLayer({
   const [copyError, setCopyError] = useState<string | null>(null);
   const [copying, setCopying] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [attempt, setAttempt] = useState(0);
   const [anchor, setAnchor] = useState<PixelPoint>({ x: 0, y: 0 });
   const active = useRef(true);
   const copyingRef = useRef(false);
@@ -85,7 +84,7 @@ export function PickerLayer({
       revision += 1;
       off();
     };
-  }, [api, base, attempt, origin.x, origin.y]);
+  }, [api, base, origin.x, origin.y]);
   useEffect(() => {
     setCopied(false);
     setCopyError(null);
@@ -220,23 +219,7 @@ export function PickerLayer({
       }}
     >
       {prepareError || sampleError ? (
-        <CaptureNotice error>
-          <Alert
-            data-picker-controls
-            type="error"
-            title="取色准备失败"
-            description={prepareError ?? sampleError}
-            action={
-              <Button
-                size="small"
-                onPointerDown={(event) => event.stopPropagation()}
-                onClick={() => setAttempt((value) => value + 1)}
-              >
-                重试
-              </Button>
-            }
-          />
-        </CaptureNotice>
+        <CaptureNotice error>取色准备失败：{prepareError ?? sampleError}</CaptureNotice>
       ) : !image ? (
         <CaptureNotice progress>
           <Spin size="small" />

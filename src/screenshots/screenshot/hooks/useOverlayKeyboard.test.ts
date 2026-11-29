@@ -80,4 +80,29 @@ describe("截图宿主快捷键", () => {
     expect(overlayKeyAction({ ...event("z", true), shiftKey: true }, options)).toBe("redo");
     expect(overlayKeyAction(event("y", true), options)).toBe("redo");
   });
+  it("悬停译文块时 C 复制译文、Shift+C 复制原文，离开或选字后恢复默认快捷键", () => {
+    const pair = { original: "Preferences", translated: "首选项" };
+    const withHover = {
+      ...options,
+      tool: "select",
+      ocr: vi.fn(),
+      hoveredTranslationPair: () => pair,
+    };
+    expect(overlayKeyAction(event("c"), withHover)).toBe("copy-hovered-translated");
+    expect(overlayKeyAction({ ...event("c"), shiftKey: true }, withHover)).toBe(
+      "copy-hovered-original",
+    );
+
+    const withoutHover = {
+      ...withHover,
+      hoveredTranslationPair: () => null,
+    };
+    expect(overlayKeyAction(event("c"), withoutHover)).toBeNull();
+    expect(overlayKeyAction({ ...event("c"), shiftKey: true }, withoutHover)).toBe("ocr");
+
+    expect(
+      overlayKeyAction(event("c"), { ...withHover, selectedOcrText: () => "选中文字" }),
+    ).toBeNull();
+    expect(overlayKeyAction(event("c"), { ...withHover, tool: "picker" })).toBeNull();
+  });
 });

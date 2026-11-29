@@ -18,11 +18,13 @@
   gap: 8px;
   max-width: 100%;
   box-sizing: border-box;
-  padding: 6px 10px;
-  border: 1px solid var(--screenshot-glass-border, #ffffff25);
+  padding: 6px 12px;
+  border: 1px solid var(--screenshot-glass-border, rgba(255, 255, 255, 0.16));
   border-radius: 10px;
-  background: var(--screenshot-glass, #202328);
+  background: var(--screenshot-glass, rgba(24, 27, 32, 0.88));
   color: var(--screenshot-on-glass, #f1f4f8);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.26);
+  backdrop-filter: blur(12px);
   font:
     500 12.5px/1.5 "Segoe UI",
     "Microsoft YaHei UI",
@@ -31,12 +33,8 @@
   pointer-events: none;
 }
 .capture-notice--error {
-  border-color: #f43f5e66;
-  background: #3c0c18ed;
-}
-.capture-notice button,
-.capture-notice a {
-  pointer-events: auto;
+  border-color: rgba(244, 63, 94, 0.45);
+  background: rgba(60, 12, 24, 0.92);
 }
 
 .capture-notice__instruction,

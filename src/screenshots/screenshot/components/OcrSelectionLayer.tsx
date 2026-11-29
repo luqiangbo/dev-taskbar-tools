@@ -1,7 +1,13 @@
 import type { OcrResult } from "../../../api/screenshotTypes";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PinOcrText } from "../hooks/usePinOcr";
-import { TRANSLATION_FONT, type TranslationTextLayout } from "./translationAppearance";
+import {
+  refineOcrBlockInkRect,
+  TRANSLATION_FONT,
+  type TranslationPair,
+  type TranslationTextLayout,
+} from "./translationAppearance";
+import bilingualStyles from "./OcrHoverCard.module.scss";
 
 function ocrBlockSuffix(
   current: OcrResult["blocks"][number],
@@ -22,11 +28,15 @@ function TranslatedSelectionText({
   width,
   height,
   suffix,
+  hovered,
+  onHover,
 }: {
   layout: TranslationTextLayout;
   width: number;
   height: number;
   suffix: string;
+  hovered?: boolean;
+  onHover?: (entering: boolean) => void;
 }) {
   const ref = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
@@ -46,6 +56,11 @@ function TranslatedSelectionText({
     <span
       ref={ref}
       data-pin-ocr
+      className={hovered ? bilingualStyles.hoveredBlock : undefined}
+      onPointerEnter={(event) => {
+        if (event.buttons === 0) onHover?.(true);
+      }}
+      onPointerLeave={() => onHover?.(false)}
       style={{
         position: "absolute",
         left: `${(layout.x / width) * 100}%`,
@@ -80,23 +95,73 @@ export function OcrSelectionLayer({
   width,
   height,
   layouts,
+  pairs,
+  baseCanvas,
+  onHoverPairChange,
 }: {
   result: OcrResult;
   width: number;
   height: number;
   layouts?: TranslationTextLayout[];
+  pairs?: readonly TranslationPair[];
+  baseCanvas?: HTMLCanvasElement | null;
+  onHoverPairChange?: (pair: TranslationPair | null) => void;
 }) {
-  useEffect(
-    () => () => {
+  const [hoveredPairIndex, setHoveredPairIndex] = useState<number | null>(null);
+  const hoverTimer = useRef<number | null>(null);
+  const onHoverPairChangeRef = useRef(onHoverPairChange);
+  onHoverPairChangeRef.current = onHoverPairChange;
+
+  useEffect(() => {
+    setHoveredPairIndex(null);
+    onHoverPairChangeRef.current?.(null);
+    return () => {
+      if (hoverTimer.current !== null) window.clearTimeout(hoverTimer.current);
+      onHoverPairChangeRef.current?.(null);
       if (selectedOcrText()) window.getSelection()?.removeAllRanges();
-    },
-    [result],
-  );
+    };
+  }, [result, layouts]);
+
+  const refinedBlocks = useMemo(() => {
+    if (layouts || !baseCanvas) return result.blocks;
+    try {
+      const ctx = baseCanvas.getContext("2d");
+      if (!ctx || baseCanvas.width <= 0 || baseCanvas.height <= 0) return result.blocks;
+      const pixels = ctx.getImageData(0, 0, baseCanvas.width, baseCanvas.height);
+      return result.blocks.map((block) => refineOcrBlockInkRect(pixels, block));
+    } catch {
+      return result.blocks;
+    }
+  }, [layouts, baseCanvas, result.blocks]);
+
+  const scheduleHover = (index: number | null) => {
+    if (hoverTimer.current !== null) {
+      window.clearTimeout(hoverTimer.current);
+      hoverTimer.current = null;
+    }
+    if (index === null) {
+      onHoverPairChangeRef.current?.(null);
+      setHoveredPairIndex(null);
+      return;
+    }
+    onHoverPairChangeRef.current?.(pairs?.[index] ?? null);
+    hoverTimer.current = window.setTimeout(() => {
+      hoverTimer.current = null;
+      if (!selectedOcrText()) setHoveredPairIndex(index);
+    }, 180);
+  };
+
+  const hoveredPair =
+    hoveredPairIndex !== null && pairs && pairs[hoveredPairIndex] ? pairs[hoveredPairIndex] : null;
+
   return (
     <div
       data-ocr-selection
       className="ocr-selection-layer"
-      onPointerDown={(event) => event.stopPropagation()}
+      onPointerDown={(event) => {
+        event.stopPropagation();
+        scheduleHover(null);
+      }}
       onDoubleClick={(event) => event.stopPropagation()}
     >
       {layouts
@@ -106,6 +171,8 @@ export function OcrSelectionLayer({
               layout={layout}
               width={width}
               height={height}
+              hovered={hoveredPairIndex === index}
+              onHover={(entering) => scheduleHover(entering ? index : null)}
               suffix={
                 index < layouts.length - 1
                   ? ocrBlockSuffix(
@@ -116,15 +183,41 @@ export function OcrSelectionLayer({
               }
             />
           ))
-        : result.blocks.map((block, index) => (
+        : refinedBlocks.map((block, index) => (
             <PinOcrText
               key={index}
               block={block}
               width={width}
               height={height}
-              suffix={ocrBlockSuffix(block, result.blocks[index + 1])}
+              suffix={ocrBlockSuffix(block, refinedBlocks[index + 1])}
             />
           ))}
+      {hoveredPair && (() => {
+        const placeBelow = hoveredPair.y / Math.max(1, height) < 0.28;
+        const leftPercent = Math.max(2, Math.min(64, (hoveredPair.x / width) * 100));
+        return (
+          <div
+            className={bilingualStyles.hoverCard}
+            style={
+              placeBelow
+                ? {
+                    left: `${leftPercent}%`,
+                    top: `calc(${((hoveredPair.y + hoveredPair.height) / height) * 100}% + 8px)`,
+                  }
+                : {
+                    left: `${leftPercent}%`,
+                    bottom: `calc(${((height - hoveredPair.y) / height) * 100}% + 8px)`,
+                  }
+            }
+          >
+            <div className={bilingualStyles.hoverOriginal}>{hoveredPair.original}</div>
+            <div className={bilingualStyles.hoverTranslated}>{hoveredPair.translated}</div>
+            <div className={bilingualStyles.hoverHint}>
+              <kbd>C</kbd> 复制译文 · <kbd>Shift+C</kbd> 复制原文
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

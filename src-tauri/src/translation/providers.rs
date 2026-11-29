@@ -18,8 +18,8 @@ pub(super) fn client() -> Result<Client, String> {
         return Err("无法初始化翻译 TLS 服务".into());
     }
     let client = Client::builder()
-        .connect_timeout(Duration::from_secs(8))
-        .timeout(Duration::from_secs(30))
+        .connect_timeout(Duration::from_secs(10))
+        .timeout(Duration::from_secs(45))
         .redirect(reqwest::redirect::Policy::none())
         .build()
         .map_err(|_| "无法初始化翻译网络服务")?;
@@ -40,6 +40,10 @@ pub(super) fn language_code(provider: Provider, language: Language, target: bool
         (Provider::Deepl, Language::En, false) => "EN",
         (Provider::Deepl, Language::Ja, _) => "JA",
         (Provider::Deepl, Language::Ko, _) => "KO",
+        (Provider::Openai, Language::Zh, _) => "zh",
+        (Provider::Openai, Language::En, _) => "en",
+        (Provider::Openai, Language::Ja, _) => "ja",
+        (Provider::Openai, Language::Ko, _) => "ko",
     }
 }
 
@@ -83,7 +87,17 @@ pub(super) fn split_text(text: &str, provider: Provider) -> Result<Vec<TextPart>
     Ok(parts)
 }
 
-pub(super) fn status_error(status: u16, _provider: Provider, _value: &Value) -> String {
+pub(super) fn status_error(status: u16, provider: Provider, _value: &Value) -> String {
+    if provider == Provider::Openai {
+        return match status {
+            401 | 403 => "API Key 无效或无权限，请检查密钥与模型权限".into(),
+            402 => "账户余额不足，请检查服务商配额".into(),
+            404 => "接口地址或模型名称不存在，请检查 Base URL 和 Model".into(),
+            429 => "请求频率受限或免费通道排队中，请稍后重试".into(),
+            400 => "请求参数被拒绝，请检查模型名称与接口地址".into(),
+            _ => "大模型服务暂不可用，请稍后重试".into(),
+        };
+    }
     match status {
         401 | 403 => "凭据无效或权限不足，请检查 App ID、Key 和已开通的翻译服务".into(),
         429 => "请求频率超过服务限制或额度不足，请稍后重试".into(),
@@ -131,6 +145,7 @@ pub(super) async fn translate(
             blocks: vec![super::TranslationBlock {
                 id: 0,
                 text: request.text,
+                fixed_source: None,
             }],
             provider: request.provider,
             source: request.source,

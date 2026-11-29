@@ -90,6 +90,24 @@
         },
         {
           "url": "https://www.deepl.com/pro-api"
+        },
+        {
+          "url": "https://openrouter.ai/keys"
+        },
+        {
+          "url": "https://platform.deepseek.com/api_keys"
+        },
+        {
+          "url": "https://bailian.console.aliyun.com/*"
+        },
+        {
+          "url": "https://open.bigmodel.cn/usercenter/apikeys"
+        },
+        {
+          "url": "https://cloud.siliconflow.cn/account/ak"
+        },
+        {
+          "url": "https://aistudio.google.com/apikey"
         }
       ]
     },
