@@ -265,12 +265,33 @@ export function isChineseTranslationTarget(target: string): boolean {
   return /^zh(?:[-_]|$)/i.test(target.trim());
 }
 
+export function parseCustomGlossary(raw?: string): Map<string, string> {
+  const map = new Map<string, string>();
+  if (!raw?.trim()) return map;
+  for (const line of raw.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const match = trimmed.match(/^(.+?)(?:=|＝|->|→)(.+)$/u);
+    if (!match) continue;
+    const source = match[1].trim().replace(/\s+/g, " ").toLowerCase();
+    const target = match[2].trim();
+    if (source && target) {
+      map.set(source, target);
+      if (map.size >= 100) break;
+    }
+  }
+  return map;
+}
+
 /**
- * Resolves an isolated English software UI label to its idiomatic Simplified Chinese
- * translation when translating into Chinese, preserving trailing ellipsis or colon.
+ * Resolves an isolated software UI label or user custom glossary term,
+ * preserving trailing ellipsis or colon.
  */
-export function lookupUiGlossaryTerm(text: string, target: string): string | null {
-  if (!isChineseTranslationTarget(target)) return null;
+export function lookupUiGlossaryTerm(
+  text: string,
+  target: string,
+  customMap?: ReadonlyMap<string, string>,
+): string | null {
   const trimmed = text.trim();
   if (!trimmed || trimmed.length > 48) return null;
 
@@ -285,6 +306,9 @@ export function lookupUiGlossaryTerm(text: string, target: string): string | nul
   }
 
   const normalized = core.replace(/\s+/g, " ").toLowerCase();
+  const customHit = customMap?.get(normalized);
+  if (customHit) return `${customHit}${suffix}`;
+  if (!isChineseTranslationTarget(target)) return null;
   const translated = UI_GLOSSARY_EN_ZH[normalized];
   if (!translated) return null;
   return `${translated}${suffix}`;
@@ -293,14 +317,16 @@ export function lookupUiGlossaryTerm(text: string, target: string): string | nul
 export function partitionGlossaryBlocks(
   blocks: readonly TranslationBlock[],
   target: string,
+  customGlossary?: string,
 ): {
   resolved: TranslationBlock[];
   pending: TranslationBlock[];
 } {
+  const customMap = parseCustomGlossary(customGlossary);
   const resolved: TranslationBlock[] = [];
   const pending: TranslationBlock[] = [];
   for (const block of blocks) {
-    const matched = lookupUiGlossaryTerm(block.text, target);
+    const matched = lookupUiGlossaryTerm(block.text, target, customMap);
     if (matched) resolved.push({ id: block.id, text: matched });
     else pending.push(block);
   }

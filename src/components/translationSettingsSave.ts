@@ -43,5 +43,10 @@ export function discardCredentialEdits(
   saved: TranslationSettings,
   current: TranslationSettingsDraft,
 ) {
-  return { ...settingsDraft(saved), source: current.source, target: current.target };
+  return {
+    ...settingsDraft(saved),
+    source: current.source,
+    target: current.target,
+    customGlossary: current.customGlossary,
+  };
 }

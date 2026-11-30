@@ -1,4 +1,5 @@
 import type { OcrTextBlock } from "../../../api/screenshotTypes";
+import { hasLeadingIconSymbol, splitMixedLineBlock } from "./translationTextFilter";
 
 export interface TranslationRect {
   x: number;
@@ -109,12 +110,17 @@ export function hasLeftGutterIcon(
       }
     }
   }
-  if (totalCount === 0 || fgCount < 6) return false;
+  if (totalCount === 0 || fgCount < 4) return false;
   const fillRatio = fgCount / totalCount;
   const verticalSpan = maxY - minY + 1;
-  // Require a distinct bounded icon (not a solid sidebar seam touching the text edge).
+  // Require a distinct bounded icon or bullet dot (not a solid sidebar seam touching the text edge).
   const separatedFromText = rect.x - maxX >= 2;
-  return fillRatio >= 0.05 && fillRatio <= 0.85 && verticalSpan >= h * 0.25 && separatedFromText;
+  return (
+    fillRatio >= 0.02 &&
+    fillRatio <= 0.85 &&
+    verticalSpan >= Math.max(3, h * 0.16) &&
+    separatedFromText
+  );
 }
 
 function hasSameLinePeer(blocks: readonly OcrTextBlock[], index: number): boolean {
@@ -154,6 +160,9 @@ function isLikelyContinuation(prevText: string, nextText: string): boolean {
   return false;
 }
 
+const STRUCTURED_LINE_PREFIX = /^[a-z][a-z0-9_-]*(?:\([^)]{1,24}\))?:\s+/u;
+const CLOSED_TAG_ENDING = /(?:\(#\d+\)|\[[^\]]+\])\s*$/u;
+
 function isLikelyMenuOrLabel(
   prev: OcrTextBlock,
   next: OcrTextBlock,
@@ -164,6 +173,7 @@ function isLikelyMenuOrLabel(
   const nextText = next.text.trim();
   if (MENU_ELLIPSIS.test(prevText)) return true;
   if (LIST_MARKER.test(nextText)) return true;
+  if (STRUCTURED_LINE_PREFIX.test(nextText) || CLOSED_TAG_ENDING.test(prevText)) return true;
   // A single short word (without a hyphenated line break) is a UI label/item, not wrapped prose.
   const prevWords = wordCount(prevText);
   const nextWords = wordCount(nextText);
@@ -176,6 +186,14 @@ function isLikelyMenuOrLabel(
   if (prevShort && !isLikelyContinuation(prevText, nextText)) {
     if (/^[A-Z0-9\p{Script=Han}]/u.test(nextText)) return true;
     if (nextShort) return true;
+  }
+  // Geometric full-width wrap rule (standard layout-analysis heuristic):
+  // Only merge consecutive lines into a paragraph when the previous line actually ran
+  // close to the shared column right margin (or explicitly hyphenated / continued with comma).
+  const effectiveRefWidth = Math.max(paragraphMaxWidth, columnMaxWidth);
+  const explicitWrap = /[a-zA-Z]-$/u.test(prevText) || CONTINUATION_PUNCT.test(prevText);
+  if (!explicitWrap && effectiveRefWidth > 0 && prev.width < effectiveRefWidth * 0.8) {
+    return true;
   }
   // Previous line ended with sentence punctuation and stopped well short of paragraph width -> paragraph break.
   if (
@@ -192,7 +210,6 @@ function isLikelyMenuOrLabel(
   if (/^[A-Z]/u.test(nextText) && !CONTINUATION_PUNCT.test(prevText)) {
     if (!TERMINAL_PUNCT.test(prevText)) {
       if (SENTENCE_STARTER_CAPITAL.test(nextText)) return true;
-      const effectiveRefWidth = Math.max(paragraphMaxWidth, columnMaxWidth);
       if (effectiveRefWidth <= 0 || prev.width < effectiveRefWidth * 0.88) {
         return true;
       }
@@ -295,14 +312,31 @@ export function mergeTranslationParagraphs(
   rawBlocks: readonly OcrTextBlock[],
   image?: ParagraphImagePixels | null,
 ): TranslationParagraph[] {
-  const indexed = rawBlocks
-    .map((block, originalIndex) => ({ block, originalIndex }))
-    .filter(({ block }) => block.text.trim().length > 0);
+  const indexed: Array<{ block: OcrTextBlock; originalIndex: number; hadLeadingMarker: boolean }> =
+    [];
+  rawBlocks.forEach((rawBlock, originalIndex) => {
+    if (!rawBlock.text.trim()) return;
+    const rawHasLeadingMarker =
+      LIST_MARKER.test(rawBlock.text) || hasLeadingIconSymbol(rawBlock.text);
+    const parts = splitMixedLineBlock(image, rawBlock);
+    parts.forEach((block, partIndex) => {
+      if (block.text.trim().length > 0) {
+        const iconTrimmed = partIndex === 0 && block.x > rawBlock.x + 2;
+        indexed.push({
+          block,
+          originalIndex,
+          hadLeadingMarker: partIndex === 0 && (rawHasLeadingMarker || iconTrimmed),
+        });
+      }
+    });
+  });
   if (!indexed.length) return [];
 
   const blocks = indexed.map((item) => item.block);
   const peers = blocks.map((_, idx) => hasSameLinePeer(blocks, idx));
-  const gutterIcons = blocks.map((block) => hasLeftGutterIcon(image, block));
+  const gutterIcons = indexed.map(
+    (item) => item.hadLeadingMarker || hasLeftGutterIcon(image, item.block),
+  );
 
   // Estimate column reference width among left-aligned sibling lines so non-full lines are recognized.
   const columnMaxWidths = blocks.map((block) => {

@@ -25,6 +25,7 @@ import { supportsCanvasBlur } from "./mosaicRenderer";
 import { useI18n } from "../i18n";
 import { paletteApi } from "../../../api/commands";
 import AnnotationToolbar, { type AnnotTool } from "./AnnotationToolbar";
+import { TranslationQuickBar } from "./TranslationQuickBar";
 import type {
   ExcalidrawCrop,
   ExcalidrawEditorStatus,
@@ -1655,10 +1656,10 @@ function ScreenshotOverlay(): React.JSX.Element {
     recognizeSelection,
   );
   const hoveredTranslationPairRef = useRef<{ original: string; translated: string } | null>(null);
-  if (!translation.visible) hoveredTranslationPairRef.current = null;
+  if (!translation.showingTranslated) hoveredTranslationPairRef.current = null;
   translationCanvasRef.current = translationExportBackground(
     null,
-    translation.appearance,
+    translation.exportAppearance,
     translation.visible,
   );
   const canSelectOcr =
@@ -1900,10 +1901,16 @@ function ScreenshotOverlay(): React.JSX.Element {
         });
     },
     hoveredTranslationPair: () =>
-      canSelectOcr && translation.visible ? hoveredTranslationPairRef.current : null,
+      canSelectOcr && translation.showingTranslated ? hoveredTranslationPairRef.current : null,
     copyHoveredTranslation: (text, kind) => {
       translation.copyHoveredPair(text, kind, window.api.copyText);
     },
+    canCopyAllTranslation: translation.visible && translation.hasTranslatedBlocks,
+    copyAllTranslation: () => {
+      translation.copyAllTranslated(window.api.copyText);
+    },
+    canPeekOriginal: phase === "editing" && shotReady && translation.visible,
+    onPeekOriginalChange: translation.setPeekingOriginal,
     copyPickerHex: () => void copyPickerHex(),
     exitPicker: () => {
       setTool(null);
@@ -4775,8 +4782,6 @@ function ScreenshotOverlay(): React.JSX.Element {
           );
         })}
 
-      {canAdjustRegion && selection && <CaptureNotice hint>拖动移框 · 拉边缩放</CaptureNotice>}
-
       {selectionSizePanel && (phase === "selecting" || phase === "editing") && (
         <SelectionSizePanel
           size={selectionSizePanel.size}
@@ -5057,6 +5062,24 @@ function ScreenshotOverlay(): React.JSX.Element {
               void runCommittedImageAction(window.api.copyImage, "复制截图失败");
             }}
           />
+          {!optionsTool && (translation.visible || translation.running) && primaryToolbarMeasured && (
+            <TranslationQuickBar
+              target={translation.target}
+              running={translation.running}
+              canCopyAll={translation.visible && translation.hasTranslatedBlocks}
+              onTargetChange={translation.switchTarget}
+              onCopyAll={() => translation.copyAllTranslated(window.api.copyText)}
+              anchorCenterX={
+                (toolbarLayout?.primary.left ?? 8) +
+                (primaryToolbarRef.current?.offsetWidth ?? 0) / 2
+              }
+              top={
+                (toolbarLayout?.primary.top ?? 8) + 48 < window.innerHeight - 44
+                  ? (toolbarLayout?.primary.top ?? 8) + 48
+                  : Math.max(8, (toolbarLayout?.primary.top ?? 8) - 42)
+              }
+            />
+          )}
           {optionsTool && (
             <ToolOptionsBar
               key={optionsTool}

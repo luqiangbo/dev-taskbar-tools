@@ -37,4 +37,29 @@ describe("软件 UI 常见术语本地词典", () => {
     ]);
     expect(pending).toEqual([{ id: 1, text: "Custom documentation sentence" }]);
   });
+
+  it("用户自定义术语表支持多分隔符与注释行，并优先覆盖内置词典", () => {
+    const custom = [
+      "# 注释行应忽略",
+      "Worktree = 工作树",
+      "View -> 浏览视图",
+      "PR → 拉取请求",
+    ].join("\n");
+    const { resolved, pending } = partitionGlossaryBlocks(
+      [
+        { id: 0, text: "Worktree" },
+        { id: 1, text: "View:" },
+        { id: 2, text: "PR" },
+        { id: 3, text: "Normal sentence" },
+      ],
+      "zh",
+      custom,
+    );
+    expect(resolved).toEqual([
+      { id: 0, text: "工作树" },
+      { id: 1, text: "浏览视图：" },
+      { id: 2, text: "拉取请求" },
+    ]);
+    expect(pending).toEqual([{ id: 3, text: "Normal sentence" }]);
+  });
 });

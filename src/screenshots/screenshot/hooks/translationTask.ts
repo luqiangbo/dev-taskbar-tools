@@ -1,6 +1,7 @@
 import type { OcrResult } from "../../../api/screenshotTypes";
 import type {
   BlockTranslationRequest,
+  TargetLanguage,
   TranslationBlock,
   TranslationSettings,
 } from "../../../api/translation";
@@ -10,6 +11,7 @@ import {
   type TranslationParagraph,
 } from "../components/translationParagraphs";
 import { partitionGlossaryBlocks } from "../components/translationGlossary";
+import { shouldSkipTranslation, stripEmojiAndUiIcons } from "../components/translationTextFilter";
 
 export interface InlineTranslationState {
   target?: TranslationSettings["target"];
@@ -32,6 +34,7 @@ export const EMPTY_TRANSLATION: InlineTranslationState = {
 
 export class TranslationTask {
   private generation = 0;
+  private targetOverride?: TargetLanguage;
   state: InlineTranslationState = EMPTY_TRANSLATION;
   constructor(private update: (state: InlineTranslationState) => void) {}
   private publish(state: InlineTranslationState) {
@@ -42,12 +45,22 @@ export class TranslationTask {
     this.generation++;
   }
   reset() {
+    this.targetOverride = undefined;
     this.cancel();
     this.publish(EMPTY_TRANSLATION);
   }
   fail(error: string) {
     this.cancel();
     this.publish({ ...EMPTY_TRANSLATION, phase: "error", error });
+  }
+  setTarget(target: TargetLanguage) {
+    if (this.state.phase === "ready" && this.state.target === target) {
+      if (!this.state.visible) this.publish({ ...this.state, visible: true });
+      return;
+    }
+    this.targetOverride = target;
+    this.cancel();
+    this.publish({ ...EMPTY_TRANSLATION, phase: "waiting-ocr", target });
   }
   toggle() {
     if (this.state.phase === "pending" || this.state.phase === "waiting-ocr") return;
@@ -73,7 +86,9 @@ export class TranslationTask {
     image?: ParagraphImagePixels | null,
   ) {
     if (this.state.phase !== "waiting-ocr") return;
-    const paragraphs = mergeTranslationParagraphs(source.blocks, image);
+    const paragraphs = mergeTranslationParagraphs(source.blocks, image)
+      .filter((paragraph) => !shouldSkipTranslation(paragraph.text))
+      .map((paragraph, id) => ({ ...paragraph, id }));
     const blocks = paragraphs.map((paragraph) => ({ id: paragraph.id, text: paragraph.text }));
     if (!blocks.length) {
       this.publish({ ...EMPTY_TRANSLATION, phase: "empty" });
@@ -90,14 +105,19 @@ export class TranslationTask {
       try {
         const config = await settings();
         if (generation !== this.generation) return;
-        const { resolved, pending } = partitionGlossaryBlocks(blocks, config.target);
+        const target = this.targetOverride ?? config.target;
+        const { resolved, pending } = partitionGlossaryBlocks(
+          blocks,
+          target,
+          config.customGlossary,
+        );
         const remote =
           pending.length > 0
             ? await execute({
                 blocks: pending,
                 provider: config.provider,
                 source: config.source,
-                target: config.target,
+                target,
               })
             : [];
         if (generation !== this.generation) return;
@@ -113,7 +133,7 @@ export class TranslationTask {
         }
         this.publish({
           phase: "ready",
-          target: config.target,
+          target,
           sourceLanguage: config.source,
           visible: true,
           error: "",
@@ -121,9 +141,10 @@ export class TranslationTask {
           paragraphs,
           blocks: blocks.map((block) => {
             const entry = mapped.get(block.id)!;
+            const cleanedText = stripEmojiAndUiIcons(entry.text) || entry.text.trim();
             return entry.fixedSource?.trim()
-              ? { id: block.id, text: entry.text, fixedSource: entry.fixedSource.trim() }
-              : { id: block.id, text: entry.text };
+              ? { id: block.id, text: cleanedText, fixedSource: entry.fixedSource.trim() }
+              : { id: block.id, text: cleanedText };
           }),
         });
       } catch (error) {

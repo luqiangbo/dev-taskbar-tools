@@ -8,6 +8,7 @@ import {
   type FontSample,
 } from "./translationFontCalibration";
 import type { TranslationParagraph, TranslationRect } from "./translationParagraphs";
+import { isTranslationUnchanged, stripEmojiAndUiIcons } from "./translationTextFilter";
 import {
   areTranslationRowNeighbors,
   estimateTranslationFontSize,
@@ -38,7 +39,144 @@ export interface TranslationAppearance {
 }
 
 type Rgb = [number, number, number];
-const MIN_TEXT_CONTRAST = 2.6;
+const MIN_TEXT_CONTRAST = 4.5;
+const LATIN_TO_CJK_OPTICAL_SCALE = 0.88;
+const CLEAR_TYPE_CHROMA_LIMIT = 24;
+
+function rgbChroma(rgb: readonly number[]) {
+  return Math.max(rgb[0], rgb[1], rgb[2]) - Math.min(rgb[0], rgb[1], rgb[2]);
+}
+
+function neutralizeClearTypeFringe(rgb: Rgb): Rgb {
+  if (rgbChroma(rgb) > CLEAR_TYPE_CHROMA_LIMIT) return rgb;
+  const gray = Math.round(rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722);
+  return [gray, gray, gray];
+}
+
+function ensureReadableContrast(fg: Rgb, bg: Rgb, fallback: Rgb): Rgb {
+  if (contrastRatio(fg, bg) >= MIN_TEXT_CONTRAST) return fg;
+  if (contrastRatio(fallback, bg) < MIN_TEXT_CONTRAST) return fallback;
+  let low = 0;
+  let high = 1;
+  let best: Rgb = fallback;
+  for (let i = 0; i < 12; i++) {
+    const t = (low + high) / 2;
+    const candidate: Rgb = [
+      Math.round(fg[0] + (fallback[0] - fg[0]) * t),
+      Math.round(fg[1] + (fallback[1] - fg[1]) * t),
+      Math.round(fg[2] + (fallback[2] - fg[2]) * t),
+    ];
+    if (contrastRatio(candidate, bg) >= MIN_TEXT_CONTRAST) {
+      best = candidate;
+      high = t;
+    } else {
+      low = t;
+    }
+  }
+  return best;
+}
+
+function dominantCoreColor(
+  samples: readonly { r: number; g: number; b: number; dist: number }[],
+): Rgb {
+  if (!samples.length) return [0, 0, 0];
+  // Discard anti-aliased edge halos (below 68% of peak distance) while keeping the full body
+  // of real strokes so a minor bright divider/highlight cannot outweigh the majority text color.
+  let peakDist = 0;
+  for (const pixel of samples) {
+    if (pixel.dist > peakDist) peakDist = pixel.dist;
+  }
+  const coreFloor = peakDist * 0.68;
+  let core = samples.filter((pixel) => pixel.dist >= coreFloor);
+  if (core.length < Math.min(6, samples.length)) {
+    const sorted = [...samples].sort((a, b) => b.dist - a.dist);
+    core = sorted.slice(0, Math.max(1, Math.ceil(sorted.length * 0.25)));
+  }
+
+  // Quantize into 16-step RGB buckets to find the dominant text hue (avoids blending mixed-color lines).
+  const buckets = new Map<number, { count: number; rSum: number; gSum: number; bSum: number }>();
+  for (const pixel of core) {
+    const key = ((pixel.r >> 4) << 8) | ((pixel.g >> 4) << 4) | (pixel.b >> 4);
+    const entry = buckets.get(key);
+    if (entry) {
+      entry.count += 1;
+      entry.rSum += pixel.r;
+      entry.gSum += pixel.g;
+      entry.bSum += pixel.b;
+    } else {
+      buckets.set(key, { count: 1, rSum: pixel.r, gSum: pixel.g, bSum: pixel.b });
+    }
+  }
+  let bestBucket = { count: 0, rSum: 0, gSum: 0, bSum: 0 };
+  for (const entry of buckets.values()) {
+    if (entry.count > bestBucket.count) bestBucket = entry;
+  }
+  const seed: Rgb = [
+    Math.round(bestBucket.rSum / bestBucket.count),
+    Math.round(bestBucket.gSum / bestBucket.count),
+    Math.round(bestBucket.bSum / bestBucket.count),
+  ];
+
+  // Refine with median of core pixels belonging to the dominant color cluster.
+  const cluster: [number[], number[], number[]] = [[], [], []];
+  for (const pixel of core) {
+    if (Math.hypot(pixel.r - seed[0], pixel.g - seed[1], pixel.b - seed[2]) <= 32) {
+      cluster[0].push(pixel.r);
+      cluster[1].push(pixel.g);
+      cluster[2].push(pixel.b);
+    }
+  }
+  return cluster[0].length ? medianRgb(cluster) : seed;
+}
+
+/**
+ * Uses horizontal ink projection to strip a bottom underline separated by a clean gap
+ * so underlined links do not inflate estimated font height.
+ */
+function stripUnderlineFromBottom(
+  rowInkCounts: readonly number[],
+  y0: number,
+  minY: number,
+  maxY: number,
+  inkWidth: number,
+  stride: number,
+): number {
+  const height = maxY - minY + stride;
+  if (height < 8 || inkWidth < 12) return maxY;
+  const minGlyphRows = Math.max(5, Math.floor(height * 0.5));
+  const rowWidthSamples = Math.max(1, inkWidth / stride);
+  const denseLineThreshold = rowWidthSamples * 0.62;
+  const gapThreshold = rowWidthSamples * 0.14;
+
+  // Scan bottom 1–3 rows for a continuous underline band.
+  let bandTop = maxY;
+  let bandRows = 0;
+  for (let y = maxY; y >= maxY - 2 * stride && y > minY + minGlyphRows; y -= stride) {
+    const idx = Math.floor((y - y0) / stride);
+    if ((rowInkCounts[idx] ?? 0) >= denseLineThreshold) {
+      bandTop = y;
+      bandRows += 1;
+    } else {
+      break;
+    }
+  }
+  if (bandRows === 0) return maxY;
+
+  // Require a clear low-ink gap row immediately above the underline band.
+  let gapRows = 0;
+  let glyphBottom = bandTop - stride;
+  for (let y = bandTop - stride; y >= bandTop - 3 * stride && y > minY + 3; y -= stride) {
+    const idx = Math.floor((y - y0) / stride);
+    if ((rowInkCounts[idx] ?? 0) <= gapThreshold) {
+      gapRows += 1;
+      glyphBottom = y - stride;
+    } else {
+      break;
+    }
+  }
+  if (gapRows === 0 || glyphBottom - minY + stride < minGlyphRows) return maxY;
+  return glyphBottom;
+}
 
 export interface SampledTranslationStyle {
   background: string;
@@ -48,6 +186,7 @@ export interface SampledTranslationStyle {
   textRgb: Rgb;
   fontWeight: number;
   inkRect: TranslationRect | null;
+  complexBackground?: boolean;
 }
 
 function relativeLuminance(r: number, g: number, b: number) {
@@ -107,7 +246,28 @@ function sampleEdgeBandRgb(
     edgeDiff >= 14 && edgeDiff <= 96
       ? { top: `rgb(${topRgb.join(", ")})`, bottom: `rgb(${bottomRgb.join(", ")})` }
       : null;
-  return { bgRgb, gradient };
+
+  const meanDist = (channels: [number[], number[], number[]], ref: Rgb) => {
+    const count = channels[0].length;
+    if (count === 0) return 0;
+    let sum = 0;
+    for (let i = 0; i < count; i++) {
+      sum += Math.hypot(
+        channels[0][i] - ref[0],
+        channels[1][i] - ref[1],
+        channels[2][i] - ref[2],
+      );
+    }
+    return sum / count;
+  };
+  const topDispersion = meanDist(top, topRgb);
+  const bottomDispersion = meanDist(bottom, bottomRgb);
+  const allDispersion = meanDist(all, bgRgb);
+  // Require visual noise on BOTH top and bottom edges so a clean UI button border
+  // or a single 1px divider never triggers the photo/video translucent backdrop.
+  const complexBackground =
+    topDispersion >= 24 && bottomDispersion >= 24 && allDispersion >= 28;
+  return { bgRgb, gradient: complexBackground ? null : gradient, complexBackground };
 }
 
 export function sampleTranslationBackground(
@@ -124,14 +284,19 @@ export function sampleTranslationStyle(
   rect: TranslationRect,
   interiorColor?: Rgb,
 ): SampledTranslationStyle {
-  const { bgRgb: bg, gradient } = interiorColor
-    ? { bgRgb: interiorColor, gradient: null }
+  const { bgRgb: bg, gradient, complexBackground } = interiorColor
+    ? { bgRgb: interiorColor, gradient: null, complexBackground: false }
     : sampleEdgeBandRgb(image, rect);
   const bgLuminance = bg[0] * 0.2126 + bg[1] * 0.7152 + bg[2] * 0.0722;
-  const fallbackRgb: Rgb = bgLuminance > 140 ? [23, 23, 23] : [255, 255, 255];
-  const fallbackColor = bgLuminance > 140 ? "#171717" : "#ffffff";
-  const background = `rgb(${bg.join(", ")})`;
-  const fallbackStyle = {
+  const lightBackdrop = complexBackground ? bgLuminance > 155 : bgLuminance > 140;
+  const fallbackRgb: Rgb = lightBackdrop ? [23, 23, 23] : [255, 255, 255];
+  const fallbackColor = lightBackdrop ? "#171717" : "#ffffff";
+  const background = complexBackground
+    ? lightBackdrop
+      ? "rgba(255, 255, 255, 0.86)"
+      : "rgba(18, 22, 28, 0.82)"
+    : `rgb(${bg.join(", ")})`;
+  const fallbackStyle: SampledTranslationStyle = {
     background,
     bgRgb: bg,
     gradient,
@@ -139,6 +304,7 @@ export function sampleTranslationStyle(
     textRgb: fallbackRgb,
     fontWeight: 400,
     inkRect: null,
+    complexBackground,
   };
 
   const x0 = Math.max(0, Math.floor(rect.x));
@@ -169,15 +335,17 @@ export function sampleTranslationStyle(
   }
 
   const inkThreshold = Math.max(28, maxDist * 0.38);
-  const colorThreshold = Math.max(40, maxDist * 0.65);
   let minX = x1;
   let maxX = x0;
   let minY = y1;
   let maxY = y0;
   let inkSamples = 0;
-  const fgChannels: [number[], number[], number[]] = [[], [], []];
+  const rowCount = Math.ceil(spanH / stride);
+  const rowInkCounts = new Array<number>(rowCount).fill(0);
+  const inkPixels: Array<{ r: number; g: number; b: number; dist: number; y: number }> = [];
 
   for (let y = y0; y < y1; y += stride) {
+    const rowIdx = Math.floor((y - y0) / stride);
     for (let x = x0; x < x1; x += stride) {
       const offset = (y * image.width + x) * 4;
       const r = image.data[offset];
@@ -186,21 +354,22 @@ export function sampleTranslationStyle(
       const dist = Math.hypot(r - bg[0], g - bg[1], b - bg[2]);
       if (dist >= inkThreshold) {
         inkSamples += 1;
+        rowInkCounts[rowIdx] += 1;
         if (x < minX) minX = x;
         if (x > maxX) maxX = x;
         if (y < minY) minY = y;
         if (y > maxY) maxY = y;
-        if (dist >= colorThreshold) {
-          fgChannels[0].push(r);
-          fgChannels[1].push(g);
-          fgChannels[2].push(b);
-        }
+        inkPixels.push({ r, g, b, dist, y });
       }
     }
   }
 
   const inkWidth = maxX - minX + stride;
-  const inkHeight = maxY - minY + stride;
+  const strippedMaxY =
+    inkSamples > 0
+      ? stripUnderlineFromBottom(rowInkCounts, y0, minY, maxY, inkWidth, stride)
+      : maxY;
+  const inkHeight = strippedMaxY - minY + stride;
   const inkRect =
     inkSamples > 0 && inkWidth >= 2 && inkHeight >= 2
       ? {
@@ -211,25 +380,22 @@ export function sampleTranslationStyle(
         }
       : null;
 
+  const glyphInkPixels =
+    strippedMaxY < maxY ? inkPixels.filter((pixel) => pixel.y <= strippedMaxY) : inkPixels;
+  const colorInkPixels = glyphInkPixels.length > 0 ? glyphInkPixels : inkPixels;
+
   let textRgb = fallbackRgb;
-  if (fgChannels[0].length > 0) {
-    const fgRgb = medianRgb(fgChannels);
-    if (contrastRatio(fgRgb, bg) >= MIN_TEXT_CONTRAST) {
-      textRgb = fgRgb;
-    } else {
-      const blended = fgRgb.map((channel, index) =>
-        Math.round(channel * 0.5 + fallbackRgb[index] * 0.5),
-      ) as Rgb;
-      if (contrastRatio(blended, bg) >= MIN_TEXT_CONTRAST) textRgb = blended;
-    }
+  if (!complexBackground && colorInkPixels.length > 0) {
+    const core = neutralizeClearTypeFringe(dominantCoreColor(colorInkPixels));
+    textRgb = ensureReadableContrast(core, bg, fallbackRgb);
   }
 
   const inkArea = inkRect ? (inkRect.width * inkRect.height) / (stride * stride) : 0;
-  const fillRatio = inkArea > 0 ? inkSamples / inkArea : 0;
+  const fillRatio = inkArea > 0 ? colorInkPixels.length / inkArea : 0;
   const fontWeight = fillRatio >= 0.42 && (inkRect?.height ?? 0) >= 10 ? 600 : 400;
 
   const color = textRgb === fallbackRgb ? fallbackColor : `rgb(${textRgb.join(", ")})`;
-  return { background, bgRgb: bg, gradient, color, textRgb, fontWeight, inkRect };
+  return { background, bgRgb: bg, gradient, color, textRgb, fontWeight, inkRect, complexBackground };
 }
 
 /**
@@ -318,9 +484,38 @@ function paintMask(
     height: number;
     background: string;
     gradient: { top: string; bottom: string } | null;
+    translucentBackdrop?: boolean;
+    lightBackdrop?: boolean;
   },
 ) {
   context.save();
+  if (mask.translucentBackdrop) {
+    const padX = 2;
+    const padY = 1;
+    const x = Math.max(0, mask.x - padX);
+    const y = Math.max(0, mask.y - padY);
+    const w = mask.width + padX * 2;
+    const h = mask.height + padY * 2;
+    const radius = Math.min(5, h * 0.28, w * 0.25);
+    context.beginPath();
+    if (typeof context.roundRect === "function") {
+      context.roundRect(x, y, w, h, radius);
+    } else {
+      context.rect(x, y, w, h);
+    }
+    context.fillStyle = mask.background;
+    if (typeof context.fill === "function") context.fill();
+    else context.fillRect(x, y, w, h);
+    if (typeof context.stroke === "function") {
+      context.lineWidth = 1;
+      context.strokeStyle = mask.lightBackdrop
+        ? "rgba(15, 23, 42, 0.12)"
+        : "rgba(255, 255, 255, 0.14)";
+      context.stroke();
+    }
+    context.restore();
+    return;
+  }
   // Soft 1–2.5px feathered halo blends the erased patch seamlessly into surrounding UI edges.
   const feather = Math.min(2.5, Math.max(1, Math.min(mask.width, mask.height) * 0.16));
   context.shadowColor = mask.background;
@@ -501,6 +696,49 @@ function groupTextColors(group: readonly TranslationLayoutEntry[]) {
   return typography;
 }
 
+function harmonizeGlobalFontTiers(
+  entries: readonly TranslationLayoutEntry[],
+  layouts: TranslationTextLayout[],
+  typography: ReadonlyMap<TranslationLayoutEntry, TranslationTypography>,
+  minReadableFontSize: number,
+) {
+  const eligible = entries
+    .map((entry) => ({ entry, layout: layouts[entry.index] }))
+    .filter(
+      (item): item is { entry: TranslationLayoutEntry; layout: TranslationTextLayout } =>
+        Boolean(item.layout && !item.layout.pill && item.layout.fontSize >= minReadableFontSize),
+    )
+    .sort((a, b) => a.layout.fontSize - b.layout.fontSize);
+
+  if (eligible.length < 2) return;
+
+  const clusters: Array<typeof eligible> = [];
+  for (const item of eligible) {
+    const current = clusters[clusters.length - 1];
+    if (current && item.layout.fontSize <= current[0].layout.fontSize * 1.14) {
+      current.push(item);
+    } else {
+      clusters.push([item]);
+    }
+  }
+
+  for (const cluster of clusters) {
+    if (cluster.length < 2) continue;
+    const minSize = cluster[0].layout.fontSize;
+    const maxSize = cluster[cluster.length - 1].layout.fontSize;
+    if (maxSize - minSize <= 0.35) continue;
+    const rawMedian = median(cluster.map((item) => item.layout.fontSize));
+    const tierSize = Math.max(minReadableFontSize, Math.round(rawMedian * 2) / 2);
+    for (const { entry, layout } of cluster) {
+      if (Math.abs(layout.fontSize - tierSize) <= 0.25) continue;
+      const refit = entry.layout(tierSize, typography.get(entry));
+      if (!refit.pill) {
+        layouts[entry.index] = refit;
+      }
+    }
+  }
+}
+
 function buildGroupedLayouts(
   entries: readonly TranslationLayoutEntry[],
   minReadableFontSize: number,
@@ -646,6 +884,7 @@ function buildGroupedLayouts(
       for (const layout of rowLayouts) layout.y = baseline - layout.baseline;
     }
   }
+  harmonizeGlobalFontTiers(entries, layouts, typography, minReadableFontSize);
   return layouts;
 }
 
@@ -693,9 +932,15 @@ export function buildTranslationAppearance(
 
   items.forEach((item, index) => {
     const translatedBlock = translations.get(item.id);
-    const text = translatedBlock?.text;
-    if (!text?.trim()) throw new Error("译文文字块不完整，请重试");
+    const rawText = translatedBlock?.text;
+    if (!rawText?.trim()) throw new Error("译文文字块不完整，请重试");
+    const text = stripEmojiAndUiIcons(rawText) || rawText.trim();
     const displayOriginal = translatedBlock?.fixedSource?.trim() || item.text;
+    // Zero-mask passthrough when translation is effectively unchanged from original
+    // (e.g. repo names, language badges, identifiers) to preserve crisp native pixels.
+    if (isTranslationUnchanged(displayOriginal, text)) {
+      return;
+    }
     const rect = allRects[index];
     const sampleRect = clampRect(item.memberRects[0] ?? rect, base.width, base.height);
     const chinese = calibrateChinese && /\p{Script=Han}/u.test(text);
@@ -720,25 +965,29 @@ export function buildTranslationAppearance(
     for (const i of chinese ? indices : []) {
       const line = original.blocks[item.memberIds[i]];
       if (!line) continue;
+      const sampleText = (item.isMultiLine ? line.text : item.text).trim();
       const bounds = clampRect(item.memberRects[i], base.width, base.height);
       const sampled = i === 0 ? style : sampleTranslationStyle(pixels, bounds);
-      const sample: FontSample = { text: line.text.trim(), rect: button?.inkRect ?? bounds, background: sampled.bgRgb };
+      const sample: FontSample = { text: sampleText, rect: button?.inkRect ?? bounds, background: sampled.bgRgb };
       sample.ink = sourceMask(pixels, sample);
       if (line.confidence >= 0.75) samples.push(sample);
       const ink = sample.ink ?? sampled.inkRect;
       if (!ink) continue;
-      const family = sourceFontFamilies(line.text, language)[0];
+      const family = sourceFontFamilies(sampleText, language)[0];
       context.font = `${sampled.fontWeight} 100px "${family}"`;
-      const m = context.measureText(line.text.trim());
+      const m = context.measureText(sampleText);
       const glyphHeight = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent;
       const glyphWidth = m.actualBoundingBoxLeft + m.actualBoundingBoxRight;
       const fromHeight = ink.height * 100 / glyphHeight;
       const fromWidth = ink.width * 100 / glyphWidth;
       // Long lines give a second estimate even when a code chip or icon
       // contaminates the vertical extent of the observed ink.
-      const size = line.text.length >= 8 && fromWidth > 0 && Number.isFinite(fromWidth)
+      const size = sampleText.length >= 8 && fromWidth > 0 && Number.isFinite(fromWidth)
         ? median([fromHeight, fromWidth, bounds.height * 0.95]) : fromHeight;
-      if (Number.isFinite(size) && size > 0) estimates.push(Math.min(bounds.height * 1.25, size));
+      const opticalScale = /\p{Script=Han}/u.test(sampleText) ? 1 : LATIN_TO_CJK_OPTICAL_SCALE;
+      if (Number.isFinite(size) && size > 0) {
+        estimates.push(Math.min(bounds.height * 1.25, size * opticalScale));
+      }
     }
     const neighbors = allRects.filter((_, otherIndex) => otherIndex !== index);
     const extraRightWidth =
@@ -768,7 +1017,9 @@ export function buildTranslationAppearance(
       // Apply the same visible-height ceiling to grouped sizes and to the
       // heuristic fallback used for short labels that cannot be matched.
       let cappedSize = targetFontSize;
-      const sourceText = original.blocks[item.memberIds[0]]?.text ?? item.text;
+      const sourceText = item.isMultiLine
+        ? (original.blocks[item.memberIds[0]]?.text ?? item.text)
+        : item.text;
       if (shortLabel && style.inkRect) {
         const family = sourceFontFamilies(sourceText, language)[0];
         context.font = `${weight} 100px "${family}", sans-serif`;
@@ -812,7 +1063,7 @@ export function buildTranslationAppearance(
     prepared.push({
       samples, shortLabel, language,
       sourceSize: chinese ? (estimates.length ? median(estimates) : item.lineHeight * 0.8) : undefined,
-      index,
+      index: prepared.length,
       buttonInk: button?.inkRect,
       item,
       text,
@@ -839,6 +1090,8 @@ export function buildTranslationAppearance(
     height: number;
     background: string;
     gradient: { top: string; bottom: string } | null;
+    translucentBackdrop?: boolean;
+    lightBackdrop?: boolean;
   }> = [];
 
   prepared.forEach(({ item, text, displayOriginal, rect, style, buttonInk }, index) => {
@@ -848,10 +1101,16 @@ export function buildTranslationAppearance(
       const member = clampRect(rawMember, base.width, base.height);
       const memberStyle =
         item.memberRects.length === 1 ? style : sampleTranslationStyle(pixels, member);
+      const memberBgLum =
+        memberStyle.bgRgb[0] * 0.2126 +
+        memberStyle.bgRgb[1] * 0.7152 +
+        memberStyle.bgRgb[2] * 0.0722;
       masks.push({
         ...(buttonInk ?? member),
         background: memberStyle.background,
         gradient: memberStyle.gradient,
+        translucentBackdrop: Boolean(memberStyle.complexBackground),
+        lightBackdrop: memberBgLum > 155,
       });
     }
     // If single-line text safely expanded into verified right whitespace (without a floating pill),

@@ -1,6 +1,6 @@
 use super::{
     providers::send,
-    settings::{Language, Provider, TranslationConfig},
+    settings::{parse_glossary_entries, Language, Provider, TranslationConfig},
     TranslationBlock,
 };
 use reqwest::Client;
@@ -267,9 +267,20 @@ fn build_messages(
     blocks: &[TranslationBlock],
     source: Language,
     target: Language,
+    glossary: &[(String, String)],
 ) -> Value {
     let source_desc = language_name(source);
     let target_desc = language_name(target);
+    let glossary_section = if glossary.is_empty() {
+        String::new()
+    } else {
+        let rules = glossary
+            .iter()
+            .map(|(src, dst)| format!("- \"{src}\" => \"{dst}\""))
+            .collect::<Vec<_>>()
+            .join("\n");
+        format!("\n6. Strictly apply this user terminology glossary whenever these terms appear:\n{rules}")
+    };
     let system_prompt = format!(
         "You are a precise desktop screenshot translator and OCR text restorer.\n\
          Input: a JSON array of OCR lines from a software UI, checklist, or technical document, each with an integer `id` and `text`.\n\
@@ -277,7 +288,8 @@ fn build_messages(
          1. In `source`, ALWAYS restore missing spaces between glued words (e.g. \"Ihavereadtheguidelines\" -> \"I have read the guidelines\"), fix wrong letter casing, and correct obvious OCR confusions (like l/I or 0/O) without changing the meaning.\n\
          2. In `translation`, translate each item from {source_desc} into natural, concise, idiomatic {target_desc} (use standard software/technical terminology).\n\
          3. Use the full array as context, but NEVER merge, split, drop, or reorder items. Keep exact 1-to-1 `id` correspondence.\n\
-         4. Preserve code identifiers, URLs, file paths, and shortcuts (e.g. Ctrl+C).\n\
+         4. Preserve code identifiers, repo names (owner/repo), programming languages, URLs, file paths, and shortcuts (e.g. Ctrl+C) unchanged.\n\
+         5. Strip/ignore emojis and decorative UI icon symbols (e.g. ☆, ★, ●, ✓, 🚀, 🔥); NEVER invent, translate, or include icon symbols or emojis in `translation`—output clean natural language text only.{glossary_section}\n\
          Output STRICT JSON ONLY with no markdown fences or explanation:\n\
          {{\"items\":[{{\"id\":0,\"source\":\"cleaned original\",\"translation\":\"translated text\"}}]}}"
     );
@@ -366,6 +378,7 @@ pub(super) async fn translate_openai_blocks(
 
     let endpoint = chat_completions_url(&base_url);
     let is_openrouter = base_url.to_ascii_lowercase().contains("openrouter.ai");
+    let glossary = parse_glossary_entries(&config.custom_glossary);
     let mut output = Vec::with_capacity(blocks.len());
 
     for batch in build_llm_batches(blocks) {
@@ -373,11 +386,12 @@ pub(super) async fn translate_openai_blocks(
             let endpoint = endpoint.clone();
             let model = model.to_string();
             let token = key.to_string();
+            let glossary = glossary.clone();
             async move {
                 let payload = json!({
                     "model": model,
                     "temperature": 0.1,
-                    "messages": build_messages(&slice, source, target),
+                    "messages": build_messages(&slice, source, target, &glossary),
                 });
                 let mut http = client
                     .post(&endpoint)

@@ -105,4 +105,13 @@ describe("截图宿主快捷键", () => {
     ).toBeNull();
     expect(overlayKeyAction(event("c"), { ...withHover, tool: "picker" })).toBeNull();
   });
+
+  it("译文显示时 Ctrl+Shift+C 复制全部译文，无译文时保持原有复制截图行为", () => {
+    const withAll = { ...options, canCopyAllTranslation: true };
+    expect(overlayKeyAction({ ...event("c", true), shiftKey: true }, withAll)).toBe(
+      "copy-all-translation",
+    );
+    expect(overlayKeyAction(event("c", true), withAll)).toBe("confirm");
+    expect(overlayKeyAction({ ...event("c", true), shiftKey: true }, options)).toBe("confirm");
+  });
 });

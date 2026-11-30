@@ -29,6 +29,10 @@ interface Options {
   copyOcrSelection?: (text: string) => void;
   hoveredTranslationPair?: () => { original: string; translated: string } | null;
   copyHoveredTranslation?: (text: string, kind: "translated" | "original") => void;
+  canCopyAllTranslation?: boolean;
+  copyAllTranslation?: () => void;
+  canPeekOriginal?: boolean;
+  onPeekOriginalChange?: (peeking: boolean) => void;
   changeTool?: (tool: string) => void;
 }
 
@@ -49,6 +53,7 @@ export function overlayKeyAction(
   | "copy-ocr-selection"
   | "copy-hovered-translated"
   | "copy-hovered-original"
+  | "copy-all-translation"
   | `tool:${string}`
   | null {
   if (event.isComposing || event.key === "Process") return null;
@@ -66,6 +71,17 @@ export function overlayKeyAction(
   const modifier = event.ctrlKey || event.metaKey;
   const key = event.key.toLowerCase();
   if (modifier && key === "c" && options.selectedOcrText?.()) return "copy-ocr-selection";
+  if (
+    modifier &&
+    event.shiftKey &&
+    !event.altKey &&
+    key === "c" &&
+    options.phase === "editing" &&
+    options.shotReady &&
+    options.canCopyAllTranslation
+  ) {
+    return "copy-all-translation";
+  }
   if (modifier && key === "c")
     return options.phase === "editing" && options.shotReady && !options.hasEditorSelection
       ? "confirm"
@@ -134,6 +150,22 @@ export function useOverlayKeyboard(options: Options): void {
       const textInput =
         target instanceof Element &&
         Boolean(target.closest('input, textarea, [contenteditable="true"]'));
+      if (
+        (event.code === "Space" || event.key === " ") &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        !textInput &&
+        !options.isEditingText?.() &&
+        !options.blocked &&
+        options.tool !== "picker" &&
+        options.canPeekOriginal
+      ) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (!event.repeat) options.onPeekOriginalChange?.(true);
+        return;
+      }
       const action = overlayKeyAction(event, options, textInput);
       if (!action) return;
       event.preventDefault();
@@ -148,6 +180,7 @@ export function useOverlayKeyboard(options: Options): void {
       else if (action === "ocr") options.ocr?.();
       else if (action === "copy-ocr-selection")
         options.copyOcrSelection?.(options.selectedOcrText?.() ?? "");
+      else if (action === "copy-all-translation") options.copyAllTranslation?.();
       else if (action === "copy-hovered-translated") {
         const pair = options.hoveredTranslationPair?.();
         if (pair) options.copyHoveredTranslation?.(pair.translated, "translated");
@@ -157,11 +190,23 @@ export function useOverlayKeyboard(options: Options): void {
       } else if (action.startsWith("tool:")) options.changeTool?.(action.slice(5));
       else options.copyPickerHex();
     };
+    const onKeyUp = (event: KeyboardEvent): void => {
+      if ((event.code === "Space" || event.key === " ") && options.canPeekOriginal) {
+        options.onPeekOriginalChange?.(false);
+      }
+    };
+    const onBlur = (): void => {
+      if (options.canPeekOriginal) options.onPeekOriginalChange?.(false);
+    };
     window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("keyup", onKeyUp, true);
+    window.addEventListener("blur", onBlur);
     window.addEventListener("compositionstart", beginComposition, true);
     window.addEventListener("compositionend", endComposition, true);
     return () => {
       window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("keyup", onKeyUp, true);
+      window.removeEventListener("blur", onBlur);
       window.removeEventListener("compositionstart", beginComposition, true);
       window.removeEventListener("compositionend", endComposition, true);
     };

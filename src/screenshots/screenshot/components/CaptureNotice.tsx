@@ -116,12 +116,7 @@ function CaptureNoticeSurface() {
       role={content.notice.error ? "alert" : "status"}
       aria-live={content.notice.error ? "assertive" : "polite"}
     >
-      {content.instruction && content.instruction !== content.notice && (
-        <span className="capture-notice__detail">{content.notice.children}</span>
-      )}
-      <span className="capture-notice__instruction">
-        {(content.instruction ?? content.notice).children}
-      </span>
+      <span className="capture-notice__instruction">{content.notice.children}</span>
     </div>,
     container,
   );

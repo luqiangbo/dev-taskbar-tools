@@ -199,6 +199,134 @@ describe("原位置译文排版", () => {
     expect(refined.width).toBeLessThan(46);
     expect(refined.height).toBeLessThan(18);
   });
+  it("核心笔画极值采样跳过抗锯齿灰边与 ClearType 彩边，低对比度自动提亮到 WCAG AA 且剥离链接下划线", () => {
+    // 1. Dark background with anti-aliased dim halos + slight ClearType cyan/red tint around bright white core strokes.
+    const width = 60;
+    const height = 28;
+    const dark = new Uint8ClampedArray(width * height * 4);
+    for (let i = 0; i < width * height; i++) {
+      dark[i * 4] = 24;
+      dark[i * 4 + 1] = 28;
+      dark[i * 4 + 2] = 36;
+      dark[i * 4 + 3] = 255;
+    }
+    // Paint abundant semi-transparent gray halos around [8..50, 6..18]
+    for (let y = 6; y <= 18; y++) {
+      for (let x = 8; x <= 50; x += 2) {
+        const offset = (y * width + x) * 4;
+        dark[offset] = 95;
+        dark[offset + 1] = 102;
+        dark[offset + 2] = 112;
+      }
+    }
+    // Paint crisp core strokes with slight ClearType fringe (chroma <= 20)
+    for (let y = 8; y <= 16; y++) {
+      for (const x of [12, 22, 32, 42]) {
+        const offset = (y * width + x) * 4;
+        dark[offset] = 236;
+        dark[offset + 1] = 242;
+        dark[offset + 2] = 248;
+      }
+    }
+    // Paint a continuous underline at y = 21 with a clean gap at y = 19..20
+    for (let x = 8; x <= 50; x++) {
+      const offset = (21 * width + x) * 4;
+      dark[offset] = 90;
+      dark[offset + 1] = 160;
+      dark[offset + 2] = 245;
+    }
+    const sampledDark = sampleTranslationStyle(
+      { width, height, data: dark },
+      { x: 4, y: 2, width: 52, height: 24 },
+    );
+    // Core pixels neutralized to crisp near-white grayscale (R === G === B >= 230), not washed-out gray!
+    expect(sampledDark.textRgb[0]).toBe(sampledDark.textRgb[1]);
+    expect(sampledDark.textRgb[1]).toBe(sampledDark.textRgb[2]);
+    expect(sampledDark.textRgb[0]).toBeGreaterThanOrEqual(230);
+    // Underline at y=21 stripped so inkRect stops at glyph bottom (y <= 18)
+    expect(sampledDark.inkRect).not.toBeNull();
+    expect(sampledDark.inkRect!.y + sampledDark.inkRect!.height).toBeLessThanOrEqual(20);
+
+    // 2. Very low-contrast muted gray text on dark background is boosted to >= 4.5:1 readability.
+    const lowContrast = new Uint8ClampedArray(width * height * 4);
+    for (let i = 0; i < width * height; i++) {
+      lowContrast[i * 4] = 32;
+      lowContrast[i * 4 + 1] = 36;
+      lowContrast[i * 4 + 2] = 44;
+      lowContrast[i * 4 + 3] = 255;
+    }
+    for (let y = 8; y <= 16; y++) {
+      for (const x of [12, 13, 24, 25, 36, 37]) {
+        const offset = (y * width + x) * 4;
+        lowContrast[offset] = 88;
+        lowContrast[offset + 1] = 92;
+        lowContrast[offset + 2] = 100;
+      }
+    }
+    const boosted = sampleTranslationStyle(
+      { width, height, data: lowContrast },
+      { x: 4, y: 4, width: 48, height: 20 },
+    );
+    expect(boosted.textRgb[0]).toBeGreaterThan(130);
+  });
+  it("全图字号一维聚类将跨区域相近正文统一为同一字号档位，同时保留大标题层次", () => {
+    const width = 560;
+    const height = 240;
+    const data = new Uint8ClampedArray(width * height * 4).fill(250);
+    const ctx = {
+      font: "",
+      textBaseline: "",
+      fillStyle: "",
+      save: vi.fn(),
+      restore: vi.fn(),
+      drawImage: vi.fn(),
+      fillRect: vi.fn(),
+      beginPath: vi.fn(),
+      rect: vi.fn(),
+      clip: vi.fn(),
+      fillText: vi.fn(),
+      measureText(text: string) {
+        const px = Number(this.font.match(/([\d.]+)px/)?.[1] ?? 10);
+        return {
+          width: Array.from(text).length * px,
+          actualBoundingBoxAscent: px * 0.8,
+          actualBoundingBoxDescent: px * 0.2,
+          fontBoundingBoxAscent: px * 0.8,
+          fontBoundingBoxDescent: px * 0.2,
+        };
+      },
+    };
+    const base = {
+      width,
+      height,
+      getContext: () => ({ getImageData: () => ({ width, height, data }) }),
+    } as unknown as HTMLCanvasElement;
+    vi.stubGlobal("document", { createElement: () => ({ getContext: () => ctx }) });
+    try {
+      const blocks = [
+        { text: "Section Heading", x: 16, y: 10, width: 260, height: 34, confidence: 0.98 },
+        { text: "Left column item", x: 16, y: 70, width: 160, height: 18, confidence: 0.98 },
+        { text: "Right column item", x: 320, y: 140, width: 170, height: 20, confidence: 0.98 },
+      ];
+      const appearance = buildTranslationAppearance(
+        base,
+        { engine: "onnx", text: "", blocks },
+        [
+          { id: 0, text: "章节标题" },
+          { id: 1, text: "左侧条目" },
+          { id: 2, text: "右侧条目" },
+        ],
+        undefined,
+        1,
+        true,
+      );
+      const [heading, leftItem, rightItem] = appearance.layouts;
+      expect(leftItem.fontSize).toBeCloseTo(rightItem.fontSize, 2);
+      expect(heading.fontSize).toBeGreaterThan(leftItem.fontSize * 1.3);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
   it("导出固定当前显示背景，之后切回原文不改变已取得的快照", () => {
     const original = { id: "original" } as unknown as HTMLCanvasElement;
     const translated = { canvas: { id: "translated" } } as unknown as Parameters<
@@ -459,5 +587,28 @@ describe("原位置译文排版", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+  it("复杂花纹/高色差背景自动降级为圆角半透明底板与高对比度文字", () => {
+    const width = 80;
+    const height = 40;
+    const busy = new Uint8ClampedArray(width * height * 4);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const offset = (y * width + x) * 4;
+        const bright = ((x >> 2) + (y >> 2)) % 2 === 0;
+        busy[offset] = bright ? 210 : 35;
+        busy[offset + 1] = bright ? 80 : 120;
+        busy[offset + 2] = bright ? 40 : 190;
+        busy[offset + 3] = 255;
+      }
+    }
+    const sampled = sampleTranslationStyle(
+      { width, height, data: busy },
+      { x: 10, y: 10, width: 60, height: 20 },
+    );
+    expect(sampled.complexBackground).toBe(true);
+    expect(sampled.background.startsWith("rgba(")).toBe(true);
+    expect(["#ffffff", "#171717"]).toContain(sampled.color);
+    expect(sampled.gradient).toBeNull();
   });
 });

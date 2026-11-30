@@ -116,4 +116,47 @@ describe("英文文档自然段合并与软件菜单隔离", () => {
     const withCheckboxes = mergeTranslationParagraphs(lowercased, { width, height, data });
     expect(withCheckboxes).toHaveLength(6);
   });
+
+  it("GitHub Release 变更日志列表（含圆点符号或左侧 4px 小圆点像素）保持逐行独立，不合并错位", () => {
+    const withBulletText = [
+      block("• feat(allowlist): exclude C and C++ test and benchmark paths (#2081)", 40, 20, 480, 18),
+      block("• feat(i18n): add Vietnamese (vi-VN) translation (#2035)", 40, 44, 380, 18),
+      block("• feat(skills): review GitHub PRs from pinned snapshots (#2038)", 40, 68, 420, 18),
+      block("• feat(session): persist retry reports in session end (#1083)", 40, 92, 400, 18),
+    ];
+    const parsedFromText = mergeTranslationParagraphs(withBulletText);
+    expect(parsedFromText).toHaveLength(4);
+    expect(parsedFromText.every((p) => !p.isMultiLine)).toBe(true);
+    expect(parsedFromText[0].text).toBe(
+      "feat(allowlist): exclude C and C++ test and benchmark paths (#2081)",
+    );
+
+    // Even when OCR omits the `•` symbol and only a small 4x4px bullet dot exists in the left gutter:
+    const width = 560;
+    const height = 130;
+    const data = new Uint8ClampedArray(width * height * 4);
+    for (let i = 0; i < width * height; i++) {
+      data[i * 4] = 24;
+      data[i * 4 + 1] = 28;
+      data[i * 4 + 2] = 36;
+      data[i * 4 + 3] = 255;
+    }
+    const plainLines = [
+      block("fix(tool): preserve binary matches in code_search (#2046)", 48, 20, 410, 18),
+      block("fix(config): validate and trim llm.url wherever it is written (#2039)", 48, 44, 420, 18),
+    ];
+    for (const row of plainLines) {
+      for (let y = row.y + 7; y <= row.y + 10; y++) {
+        for (let x = 32; x <= 35; x++) {
+          const offset = (y * width + x) * 4;
+          data[offset] = 220;
+          data[offset + 1] = 224;
+          data[offset + 2] = 230;
+        }
+      }
+    }
+    const parsedFromDots = mergeTranslationParagraphs(plainLines, { width, height, data });
+    expect(parsedFromDots).toHaveLength(2);
+    expect(parsedFromDots.every((p) => !p.isMultiLine)).toBe(true);
+  });
 });

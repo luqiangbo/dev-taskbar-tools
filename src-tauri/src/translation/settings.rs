@@ -73,6 +73,7 @@ pub struct TranslationConfig {
     pub baidu_app_id: String,
     pub openai_base_url: String,
     pub openai_model: String,
+    pub custom_glossary: String,
     pub baidu_verified: bool,
     pub deepl_verified: bool,
     pub openai_verified: bool,
@@ -113,6 +114,7 @@ impl Default for TranslationConfig {
             baidu_app_id: String::new(),
             openai_base_url: String::new(),
             openai_model: String::new(),
+            custom_glossary: String::new(),
             baidu_verified: false,
             deepl_verified: false,
             openai_verified: false,
@@ -176,6 +178,7 @@ pub struct SettingsView {
     pub baidu_app_id: String,
     pub openai_base_url: String,
     pub openai_model: String,
+    pub custom_glossary: String,
     pub baidu_verified: bool,
     pub deepl_verified: bool,
     pub openai_verified: bool,
@@ -195,6 +198,7 @@ impl From<&TranslationConfig> for SettingsView {
             baidu_app_id: config.baidu_app_id.clone(),
             openai_base_url: config.openai_base_url.clone(),
             openai_model: config.openai_model.clone(),
+            custom_glossary: config.custom_glossary.clone(),
             baidu_verified: config.baidu_verified,
             deepl_verified: config.deepl_verified,
             openai_verified: config.openai_verified,
@@ -222,6 +226,8 @@ pub struct SettingsDraft {
     pub openai_base_url: String,
     #[serde(default)]
     pub openai_model: String,
+    #[serde(default)]
+    pub custom_glossary: String,
     pub baidu_key: Option<String>,
     pub deepl_key: Option<String>,
     #[serde(default)]
@@ -266,6 +272,10 @@ pub fn apply(
             return Err("大模型名称格式无效".into());
         }
     }
+    let custom_glossary = draft.custom_glossary.replace("\r\n", "\n");
+    if custom_glossary.chars().count() > 4000 {
+        return Err("自定义术语表不能超过 4,000 字符".into());
+    }
     let mut next = current.clone();
     next.format_version = CURRENT_FORMAT_VERSION;
     next.legacy_deepl_key_encrypted = None;
@@ -277,6 +287,7 @@ pub fn apply(
     next.baidu_app_id = app_id.into();
     next.openai_base_url = openai_base_url.into();
     next.openai_model = openai_model.into();
+    next.custom_glossary = custom_glossary;
     next.baidu_key = update_key(&next.baidu_key, &draft.baidu_key)?;
     next.deepl_key = update_key(&next.deepl_key, &draft.deepl_key)?;
     next.openai_key = update_key(&next.openai_key, &draft.openai_key)?;
@@ -349,6 +360,32 @@ pub(super) fn remember_test(config: &TranslationConfig) {
         }
     }
 }
+pub(super) fn parse_glossary_entries(raw: &str) -> Vec<(String, String)> {
+    let mut entries = Vec::new();
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let split = trimmed
+            .split_once('=')
+            .or_else(|| trimmed.split_once('＝'))
+            .or_else(|| trimmed.split_once("->"))
+            .or_else(|| trimmed.split_once('→'));
+        if let Some((src, dst)) = split {
+            let src = src.trim();
+            let dst = dst.trim();
+            if !src.is_empty() && !dst.is_empty() {
+                entries.push((src.to_string(), dst.to_string()));
+                if entries.len() >= 100 {
+                    break;
+                }
+            }
+        }
+    }
+    entries
+}
+
 pub(super) fn verified(config: &TranslationConfig, provider: Provider) -> bool {
     match provider {
         Provider::Baidu => config.baidu_verified,

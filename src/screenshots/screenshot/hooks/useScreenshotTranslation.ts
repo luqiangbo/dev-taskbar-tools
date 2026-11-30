@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { translationApi } from "../../../api/translation";
+import { translationApi, type TargetLanguage } from "../../../api/translation";
 import type { OcrPanelState } from "./useOcr";
 import { TranslationTask, EMPTY_TRANSLATION } from "./translationTask";
 import {
@@ -21,6 +21,7 @@ export function useScreenshotTranslation(
   const controller = task.current;
   const previous = useRef({ scope, source: ocr.result });
   const [appearance, setAppearance] = useState<TranslationAppearance | null>(null);
+  const [peekingOriginal, setPeekingOriginal] = useState(false);
   const [copyNotice, setCopyNotice] = useState<{ text: string; error: boolean } | null>(null);
   const copyNoticeTimer = useRef<number | null>(null);
   const copyGeneration = useRef(0);
@@ -37,6 +38,7 @@ export function useScreenshotTranslation(
     if (old.scope !== scope || (old.source && old.source !== ocr.result)) {
       copyGeneration.current += 1;
       clearCopyNotice();
+      setPeekingOriginal(false);
       controller.reset();
       setAppearance(null);
     }
@@ -112,10 +114,12 @@ export function useScreenshotTranslation(
   }, [controller]);
   const visible =
     state.visible && state.source === ocr.result && Boolean(scope) && Boolean(appearance);
+  const showingTranslated = visible && !peekingOriginal;
   useLayoutEffect(() => {
     if (!visible) {
       copyGeneration.current += 1;
       clearCopyNotice();
+      setPeekingOriginal(false);
     }
     if (selectedOcrText()) window.getSelection()?.removeAllRanges();
   }, [visible]);
@@ -146,6 +150,44 @@ export function useScreenshotTranslation(
         }, 2800);
       });
   };
+  const copyAllTranslated = (copyText: (value: string) => Promise<boolean>) => {
+    const lines = (state.blocks ?? []).map((block) => block.text.trim()).filter(Boolean);
+    if (!lines.length) {
+      setCopyNotice({ text: "暂无可复制的译文", error: true });
+      if (copyNoticeTimer.current !== null) window.clearTimeout(copyNoticeTimer.current);
+      copyNoticeTimer.current = window.setTimeout(() => setCopyNotice(null), 2000);
+      return;
+    }
+    const generation = ++copyGeneration.current;
+    void copyText(lines.join("\n"))
+      .then((copied) => {
+        if (generation !== copyGeneration.current) return;
+        if (!copied) throw new Error("剪贴板未接受文字");
+        setCopyNotice({ text: `已复制全部译文（${lines.length} 段）`, error: false });
+        if (copyNoticeTimer.current !== null) window.clearTimeout(copyNoticeTimer.current);
+        copyNoticeTimer.current = window.setTimeout(() => {
+          if (generation === copyGeneration.current) setCopyNotice(null);
+        }, 1800);
+      })
+      .catch((error) => {
+        if (generation !== copyGeneration.current) return;
+        setCopyNotice({ text: `复制全部译文失败：${String(error)}`, error: true });
+        if (copyNoticeTimer.current !== null) window.clearTimeout(copyNoticeTimer.current);
+        copyNoticeTimer.current = window.setTimeout(() => {
+          if (generation === copyGeneration.current) setCopyNotice(null);
+        }, 2800);
+      });
+  };
+  const switchTarget = (nextTarget: TargetLanguage) => {
+    if (!scope) return;
+    setPeekingOriginal(false);
+    if (ocr.error) {
+      controller.reset();
+      recognize();
+    }
+    controller.setTarget(nextTarget);
+    if (!ocr.result && !ocr.pending && !ocr.error) recognize();
+  };
   const toggle = () => {
     if (!scope) return;
     if (ocr.error) {
@@ -156,31 +198,42 @@ export function useScreenshotTranslation(
     if (!ocr.result && !ocr.pending && !ocr.error) recognize();
   };
   const hide = () => {
+    setPeekingOriginal(false);
     controller.hide();
   };
   const running = state.phase === "waiting-ocr" || state.phase === "pending";
   const feedback = copyNotice
     ? copyNotice.text
-    : state.phase === "waiting-ocr"
-      ? "识别中…"
-      : state.phase === "pending"
-        ? "翻译中…"
-        : state.phase === "error"
-          ? state.error
-          : state.phase === "empty"
-            ? "未发现可翻译的文字"
-            : state.phase === "ready"
-              ? visible
-                ? "已显示译文 · 悬停查看原文 · C 复制"
-                : "已显示原文 · 再次点击恢复译文"
-              : "";
+    : peekingOriginal && visible
+      ? "按住空格透视原图 · 松开恢复译文"
+      : state.phase === "waiting-ocr"
+        ? "识别中…"
+        : state.phase === "pending"
+          ? "翻译中…"
+          : state.phase === "error"
+            ? state.error
+            : state.phase === "empty"
+              ? "未发现可翻译的文字"
+              : state.phase === "ready"
+                ? visible
+                  ? "已显示译文 · 按住空格看原文 · C 单块 / Ctrl+Shift+C 全文复制"
+                  : "已显示原文 · 再次点击恢复译文"
+                : "";
   return {
     toggle,
     hide,
+    switchTarget,
+    target: (state.target ?? "zh") as TargetLanguage,
+    peekingOriginal,
+    setPeekingOriginal,
     copyHoveredPair,
+    copyAllTranslated,
+    hasTranslatedBlocks: Boolean(state.blocks?.length),
     running,
     visible,
-    appearance: visible ? appearance : null,
+    showingTranslated,
+    appearance: showingTranslated ? appearance : null,
+    exportAppearance: visible ? appearance : null,
     feedback,
     failed: state.phase === "error" || Boolean(copyNotice?.error),
   };

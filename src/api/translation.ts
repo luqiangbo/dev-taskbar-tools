@@ -11,6 +11,7 @@ export interface TranslationSettings {
   baiduAppId: string;
   openaiBaseUrl?: string;
   openaiModel?: string;
+  customGlossary?: string;
   baiduKeyConfigured: boolean;
   deeplKeyConfigured: boolean;
   openaiKeyConfigured?: boolean;
@@ -32,6 +33,7 @@ export interface TranslationSettingsDraft extends Omit<
   reset?: boolean;
   openaiBaseUrl: string;
   openaiModel: string;
+  customGlossary?: string;
   /** null keeps the saved key, an empty string explicitly clears it. */
   baiduKey: string | null;
   deeplKey: string | null;
@@ -141,6 +143,9 @@ export function translationSettingsError(draft: TranslationSettingsDraft) {
     }
     if (draft.openaiModel.trim().length > 256) return "模型名称过长";
   }
+  if ((draft.customGlossary ?? "").length > 4000) {
+    return "自定义术语表不能超过 4,000 字符";
+  }
   return "";
 }
 export function translationProviderLabel(provider: TranslationProvider) {
@@ -163,6 +168,7 @@ export function settingsDraft(settings: TranslationSettings): TranslationSetting
     ...values,
     openaiBaseUrl: settings.openaiBaseUrl ?? "",
     openaiModel: settings.openaiModel ?? "",
+    customGlossary: settings.customGlossary ?? "",
     baiduKey: null,
     deeplKey: null,
     openaiKey: null,
@@ -183,6 +189,7 @@ export const translationApi = {
         baiduAppId: "",
         openaiBaseUrl: "",
         openaiModel: "",
+        customGlossary: "",
         baiduKey: null,
         deeplKey: null,
         openaiKey: null,

@@ -111,10 +111,24 @@ export default function TranslationSettings() {
     const next = { ...draft, ...patch };
     trial.invalidate();
     setDraft(next);
-    if (patch.source || patch.target) setDirty(true);
-    if (patch.source || patch.target) setSaveError("");
-    else setCredentialError("");
-    if (patch.source || patch.target) schedule({ source: next.source, target: next.target });
+    const isPreferencePatch =
+      patch.source !== undefined ||
+      patch.target !== undefined ||
+      patch.customGlossary !== undefined;
+    if (isPreferencePatch) {
+      setDirty(true);
+      setSaveError("");
+      schedule(
+        {
+          source: next.source,
+          target: next.target,
+          customGlossary: next.customGlossary,
+        },
+        patch.customGlossary !== undefined ? 450 : undefined,
+      );
+    } else {
+      setCredentialError("");
+    }
   };
   const saveCredentials = async () => {
     if (!draft || operationPending.current) return;
@@ -759,7 +773,7 @@ export default function TranslationSettings() {
         <Card
           size="small"
           className={`${styles.card} ${styles.languageConfig}`}
-          title="默认语言"
+          title="默认语言与术语表"
           aria-label="默认语言设置"
           extra={
             <span className={styles.saveStatus} role="status" data-error={Boolean(saveError)}>
@@ -786,6 +800,20 @@ export default function TranslationSettings() {
                 />
               </Form.Item>
             </div>
+            <Form.Item
+              label="自定义术语表"
+              extra="每行一条（格式：原文 = 译文，支持 = / -> / →），大模型翻译与界面词典优先遵循，最多 100 条。"
+              style={{ marginTop: 10, marginBottom: 0 }}
+            >
+              <Input.TextArea
+                aria-label="自定义术语表"
+                autoSize={{ minRows: 2, maxRows: 5 }}
+                maxLength={4000}
+                value={draft.customGlossary}
+                placeholder={"Worktree = 工作树\nCommit = 提交\nPR = PR"}
+                onChange={(event) => change({ customGlossary: event.target.value })}
+              />
+            </Form.Item>
           </Form>
           {saveError && (
             <Alert
@@ -796,7 +824,16 @@ export default function TranslationSettings() {
               action={
                 <Button
                   size="small"
-                  onClick={() => schedule({ source: draft.source, target: draft.target }, 0)}
+                  onClick={() =>
+                    schedule(
+                      {
+                        source: draft.source,
+                        target: draft.target,
+                        customGlossary: draft.customGlossary,
+                      },
+                      0,
+                    )
+                  }
                 >
                   重试
                 </Button>

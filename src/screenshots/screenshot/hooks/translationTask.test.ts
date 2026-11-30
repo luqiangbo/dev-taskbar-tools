@@ -217,4 +217,27 @@ describe("原文和译文切换", () => {
       },
     ]);
   });
+  it("浮层内临时切换目标语言时使用新目标语言重新翻译且不改动默认配置", async () => {
+    const execute = vi
+      .fn()
+      .mockResolvedValueOnce(translated)
+      .mockResolvedValueOnce([
+        { id: 0, text: "こんにちは" },
+        { id: 1, text: "世界" },
+      ]);
+    const task = new TranslationTask(vi.fn());
+    task.toggle();
+    task.start(source, settings, execute);
+    await settle();
+    expect(task.state.target).toBe("zh");
+
+    task.setTarget("ja");
+    expect(task.state.phase).toBe("waiting-ocr");
+    task.start(source, settings, execute);
+    await settle();
+    expect(execute).toHaveBeenCalledTimes(2);
+    expect(execute.mock.calls[1][0].target).toBe("ja");
+    expect(task.state.target).toBe("ja");
+    expect(task.state.blocks?.[0].text).toBe("こんにちは");
+  });
 });
