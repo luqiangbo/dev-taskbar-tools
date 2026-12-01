@@ -118,6 +118,7 @@ export interface TextStyle {
   bold: boolean;
   strokeColor: string;
   strokeWidth: number;
+  backdrop?: boolean;
 }
 
 export type NumberAppearance = "flat" | "raised" | "pixel";

@@ -1979,10 +1979,10 @@ body,
 .picker-panel-host {
   position: fixed;
   z-index: 60;
-  width: 256px;
+  width: 244px;
   max-width: calc(100vw - 16px);
   max-height: calc(100vh - 16px);
-  overflow: auto;
+  overflow: visible;
   pointer-events: none;
   cursor: default;
   user-select: none;
@@ -1991,23 +1991,27 @@ body,
   pointer-events: auto;
 }
 .picker-panel.ant-card {
-  color: #f1f4f8;
-  background: #202328;
-  border: 1px solid #ffffff26;
-  border-radius: 10px;
-  box-shadow: 0 8px 24px #00000040;
+  color: #f3f6fa;
+  background: rgba(22, 26, 33, 0.9);
+  backdrop-filter: blur(18px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  box-shadow:
+    0 12px 32px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  overflow: hidden;
 }
 .picker-panel .ant-card-head {
-  min-height: 30px;
-  padding: 0 8px;
-  color: #f1f4f8;
-  border-bottom: 1px solid #ffffff14;
+  min-height: 32px;
+  padding: 0 10px;
+  color: #f3f6fa;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 .picker-panel .ant-card-head-title {
-  padding: 5px 0;
+  padding: 6px 0;
 }
 .picker-panel .ant-card-body {
-  padding: 8px;
+  padding: 10px;
 }
 .picker-panel__title {
   display: flex;
@@ -2015,38 +2019,41 @@ body,
   gap: 6px;
   font-size: 12px;
   font-weight: 600;
+  letter-spacing: 0.01em;
 }
 .picker-panel .ant-tag {
   margin: 0;
-  padding-inline: 6px;
+  padding-inline: 7px;
+  border-radius: 999px;
   font-size: 10px;
   line-height: 18px;
-  color: #c3cbd5;
-  background: #ffffff0d;
+  color: #cbd5e1;
+  background: rgba(255, 255, 255, 0.08);
 }
 .picker-panel-host.is-locked .ant-tag {
-  color: #a5d8ff;
-  background: #1971c22b;
+  color: #93c5fd;
+  background: rgba(59, 130, 246, 0.22);
 }
 .picker-panel__workspace {
   display: grid;
-  grid-template-columns: 134px minmax(0, 1fr);
-  align-items: start;
+  grid-template-columns: 120px minmax(0, 1fr);
+  align-items: stretch;
   gap: 10px;
 }
 .picker-panel__lens {
-  width: 134px;
-  height: 134px;
+  width: 120px;
+  height: 120px;
   box-sizing: border-box;
   overflow: hidden;
-  border-radius: 5px;
-  border: 1px solid #ffffff33;
-  background: #7c8590;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35);
+  background: #141820;
 }
 .picker-panel__lens canvas {
   display: block;
-  width: 132px;
-  height: 132px;
+  width: 100%;
+  height: 100%;
   image-rendering: pixelated;
 }
 .picker-panel__tools {
@@ -2054,22 +2061,24 @@ body,
   flex-direction: column;
   justify-content: space-between;
   min-width: 0;
-  min-height: 134px;
-  gap: 4px;
+  min-height: 120px;
+  gap: 6px;
 }
 .picker-panel__instruction {
   margin-block: auto;
-  color: #aab4c2;
+  color: #94a3b8;
   font-size: 11px;
-  line-height: 1.8;
+  line-height: 1.65;
 }
 .picker-panel__readout {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid #ffffff14;
+  margin-top: 9px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.07);
 }
 .picker-panel__readout > .ant-btn {
   flex: none;
@@ -2079,39 +2088,62 @@ body,
   flex: 1;
   min-width: 0;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 .picker-panel__color > span {
-  width: 24px;
-  height: 24px;
-  flex: 0 0 24px;
-  border: 1px solid #ffffff66;
-  border-radius: 5px;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  border: 1px solid rgba(255, 255, 255, 0.42);
+  border-radius: 6px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
 }
 .picker-panel__color code {
   font:
-    600 12px/1.45 Consolas,
+    600 12.5px/1.35 Consolas,
+    "Cascadia Mono",
     monospace;
-  color: #f1f4f8;
+  color: #f8fafc;
+  letter-spacing: 0.02em;
   overflow-wrap: anywhere;
 }
 .picker-panel__coordinates {
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  color: #aab4c2;
+  gap: 3px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.05);
+  color: #cbd5e1;
   font:
-    10px/1.4 Consolas,
+    11px/1.35 Consolas,
+    "Cascadia Mono",
     monospace;
   overflow-wrap: anywhere;
 }
 .picker-panel__coordinates span {
+  display: flex;
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+}
+.picker-panel__rgb {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.04);
+  color: #94a3b8;
+  font:
+    10.5px/1.35 Consolas,
+    "Cascadia Mono",
+    monospace;
   font-variant-numeric: tabular-nums;
 }
 .picker-panel__nudge {
   display: grid;
-  grid-template-columns: repeat(3, minmax(24px, 1fr));
-  grid-template-rows: repeat(3, 24px);
+  grid-template-columns: repeat(3, minmax(22px, 1fr));
+  grid-template-rows: repeat(3, 22px);
   grid-template-areas: ". up ." "left step right" ". down .";
   align-items: center;
   gap: 2px;
@@ -2119,7 +2151,7 @@ body,
 .picker-panel__step {
   grid-area: step;
   text-align: center;
-  color: #aab4c2;
+  color: #94a3b8;
   font-size: 10px;
   white-space: nowrap;
 }
@@ -2128,10 +2160,10 @@ body,
 }
 .picker-panel .ant-btn-text:not(:disabled):hover {
   color: white;
-  background: #ffffff1a;
+  background: rgba(255, 255, 255, 0.12);
 }
 .picker-panel .ant-btn-text:disabled {
-  color: #ffffff30;
+  color: rgba(255, 255, 255, 0.2);
 }
 .picker-panel__tools > .ant-btn,
 .picker-panel__readout .ant-btn {
@@ -2141,11 +2173,11 @@ body,
   font-size: 11px;
 }
 .picker-panel__hint {
-  color: #aab4c2;
-  font-size: 10px;
+  color: #94a3b8;
+  font-size: 10.5px;
   text-align: center;
-  margin-top: 6px;
-  line-height: 1.5;
+  margin-top: 7px;
+  line-height: 1.4;
 }
 .picker-panel__error {
   margin-top: 8px;

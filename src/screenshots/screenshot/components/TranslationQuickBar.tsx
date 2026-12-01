@@ -67,7 +67,6 @@ export function TranslationQuickBar({
       onMouseDown={(event) => event.stopPropagation()}
       onClick={(event) => event.stopPropagation()}
     >
-      <span className="tool-options__label">译为</span>
       <Segmented<TargetLanguage>
         size="small"
         value={target}

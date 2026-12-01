@@ -22,7 +22,6 @@ describe("常用截图工具", () => {
       "number",
       "ellipse",
       "diamond",
-      "picker",
       "eraser",
       "select",
     ]);

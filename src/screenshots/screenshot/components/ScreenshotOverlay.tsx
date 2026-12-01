@@ -1210,9 +1210,9 @@ function ScreenshotOverlay(): React.JSX.Element {
     cancelObjectMutation();
     dismissOcr();
     qrRequest.current.cancel();
-    reset();
     void window.api
       .closeOverlay()
+      .then(() => reset())
       .catch((error) => fail(`关闭截图失败，请重试：${String(error)}`, "selecting"));
   }, [cancelObjectMutation, dismissOcr, reset, fail]);
 
@@ -3808,7 +3808,9 @@ function ScreenshotOverlay(): React.JSX.Element {
     experience.guides && (phase === "selecting" || adjustingRegion),
   );
   const captureLoupe = useCaptureLoupe({
-    enabled: (phase === "selecting" || adjustingRegion) && !busy && !toolbarPopupOpen,
+    enabled:
+      phase === "selecting" && !dragging && !adjustingRegion && !busy && !toolbarPopupOpen,
+    allowArrowNudge: true,
     generation: captureGenerationRef.current,
     image: fullImageRef.current,
     initialPoint: capturedCursor
@@ -4932,21 +4934,6 @@ function ScreenshotOverlay(): React.JSX.Element {
           onRetry={decodeQr}
           copy={window.api.copyText}
         />
-      )}
-
-      {phase === "editing" && tool === "picker" && pickerSample && fullImageRef.current && (
-        <div className="picker-preview" style={{ left: pickerSample.left, top: pickerSample.top }}>
-          <div className="picker-preview__zoom">
-            <canvas ref={pickerZoomRef} width={120} height={120} />
-            <span />
-          </div>
-          <div className="picker-preview__meta">
-            <div className="picker-preview__color-row">
-              <i style={{ backgroundColor: `#${pickerSample.hex}` }} />
-              <strong>{pickerCopied ? "已复制" : `#${pickerSample.hex}`}</strong>
-            </div>
-          </div>
-        </div>
       )}
 
       {phase === "editing" && selection && (

@@ -374,7 +374,6 @@ pub fn default_screenshot_toolbar_tools() -> Vec<ScreenshotToolbarTool> {
         "number",
         "ellipse",
         "diamond",
-        "picker",
         "eraser",
         "select",
     ]

@@ -1,4 +1,5 @@
 import { TranslationServicePicker } from "./TranslationServicePicker";
+import { CustomGlossaryEditor } from "./CustomGlossaryEditor";
 import {
   saveTranslationSettingsPatch,
   translationConfigured,
@@ -802,16 +803,11 @@ export default function TranslationSettings() {
             </div>
             <Form.Item
               label="自定义术语表"
-              extra="每行一条（格式：原文 = 译文，支持 = / -> / →），大模型翻译与界面词典优先遵循，最多 100 条。"
               style={{ marginTop: 10, marginBottom: 0 }}
             >
-              <Input.TextArea
-                aria-label="自定义术语表"
-                autoSize={{ minRows: 2, maxRows: 5 }}
-                maxLength={4000}
-                value={draft.customGlossary}
-                placeholder={"Worktree = 工作树\nCommit = 提交\nPR = PR"}
-                onChange={(event) => change({ customGlossary: event.target.value })}
+              <CustomGlossaryEditor
+                value={draft.customGlossary ?? ""}
+                onChange={(customGlossary) => change({ customGlossary })}
               />
             </Form.Item>
           </Form>

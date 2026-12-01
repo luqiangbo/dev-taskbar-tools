@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  autoContrastBackdropColor,
+  autoContrastOutlineColor,
   normalizeHexColor,
   selectNumber,
   defaultFirst,
@@ -27,5 +29,12 @@ describe("Ant Design tool option adapters", () => {
     expect(
       defaultFirst(options, defaultOptionValue("text-outline-width")).map(({ value }) => value),
     ).toEqual([1, 0, 0.5, 2, 4]);
+  });
+  it("按文字亮度自动匹配黑白反色描边与半透明底色胶囊", () => {
+    expect(autoContrastOutlineColor("#ffffff")).toBe("#171717");
+    expect(autoContrastOutlineColor("#e03131")).toBe("#ffffff");
+    expect(autoContrastOutlineColor("#171717")).toBe("#ffffff");
+    expect(autoContrastBackdropColor("#ffffff").background).toContain("18, 22, 28");
+    expect(autoContrastBackdropColor("#e03131").background).toContain("255, 255, 255");
   });
 });

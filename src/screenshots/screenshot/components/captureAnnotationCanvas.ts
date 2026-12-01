@@ -1,6 +1,6 @@
 import { exportToCanvas, getCommonBounds } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
-import { readTextOutline } from "./textTypes";
+import { readTextBackdrop, readTextOutline } from "./textTypes";
 
 /** Render screen-anchored annotations into the current crop, clipping outside objects. */
 export async function captureAnnotationCanvas(
@@ -24,6 +24,35 @@ export async function captureAnnotationCanvas(
         : padding,
     0,
   );
+  // Paint rounded translucent text capsules behind text annotations that opted in.
+  for (const element of elements) {
+    if (element.type !== "text") continue;
+    const backdrop = readTextBackdrop(element.customData);
+    if (!backdrop.enabled) continue;
+    const padX = 6;
+    const padY = 3;
+    const bx = element.x - x - padX;
+    const by = element.y - y - padY;
+    const bw = element.width + padX * 2;
+    const bh = element.height + padY * 2;
+    const radius = Math.min(6, bh * 0.3, bw * 0.25);
+    ctx.save();
+    ctx.beginPath();
+    if (typeof ctx.roundRect === "function") {
+      ctx.roundRect(bx, by, bw, bh, radius);
+    } else {
+      ctx.rect(bx, by, bw, bh);
+    }
+    ctx.fillStyle = backdrop.background;
+    if (typeof ctx.fill === "function") ctx.fill();
+    else ctx.fillRect(bx, by, bw, bh);
+    if (typeof ctx.stroke === "function") {
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = backdrop.border;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
   const annotations = await exportToCanvas({
     elements,
     files: api.getFiles(),

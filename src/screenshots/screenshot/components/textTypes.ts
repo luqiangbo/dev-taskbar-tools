@@ -17,6 +17,23 @@ export function readTextOutline(customData?: Record<string, unknown>): {
   };
 }
 
+export function readTextBackdrop(customData?: Record<string, unknown>): {
+  enabled: boolean;
+  background: string;
+  border: string;
+} {
+  const backdrop = customData?.dockmapperTextBackdrop as
+    | { enabled?: unknown; background?: unknown; border?: unknown }
+    | undefined;
+  return {
+    enabled: Boolean(backdrop?.enabled),
+    background:
+      typeof backdrop?.background === "string" ? backdrop.background : "rgba(18, 22, 28, 0.82)",
+    border:
+      typeof backdrop?.border === "string" ? backdrop.border : "rgba(255, 255, 255, 0.16)",
+  };
+}
+
 export const TEXT_SIZES = [14, 16, 20, 24, 32, 40, 48] as const;
 export type TextSize = (typeof TEXT_SIZES)[number];
 

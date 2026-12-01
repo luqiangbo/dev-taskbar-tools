@@ -99,7 +99,13 @@ export class TranslationTask {
       return;
     }
     const generation = ++this.generation;
-    this.publish({ ...EMPTY_TRANSLATION, phase: "pending", source, paragraphs });
+    this.publish({
+      ...EMPTY_TRANSLATION,
+      phase: "pending",
+      target: this.targetOverride ?? this.state.target,
+      source,
+      paragraphs,
+    });
     void Promise.resolve().then(async () => {
       if (generation !== this.generation) return;
       try {

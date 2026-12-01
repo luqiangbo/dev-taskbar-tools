@@ -1,6 +1,11 @@
-import { Button, ColorPicker, Divider, Select } from "antd";
+import {
+  AlignCenterOutlined,
+  AlignLeftOutlined,
+  AlignRightOutlined,
+  BgColorsOutlined,
+} from "@ant-design/icons";
+import { Button, ColorPicker, Divider, Segmented, Select, Tooltip } from "antd";
 import { NumberToolOptions } from "./NumberToolOptions";
-import { PaletteBrowser } from "./PaletteBrowser";
 import {
   forwardRef,
   useCallback,
@@ -29,6 +34,7 @@ import {
 } from "./annotationTypes";
 import { ARROW_SHAPE_CHOICES } from "./ArrowOptionThumbs";
 import {
+  autoContrastOutlineColor,
   normalizeHexColor,
   selectNumber,
   defaultFirst,
@@ -77,15 +83,16 @@ function Outline({
     color,
   });
   return (
-    <Group label="描边颜色">
+    <span className="tool-options__group" aria-label="描边颜色">
       <ColorPicker
         mode="single"
         value={value.color}
         disabledAlpha
         disabledFormat
+        arrow={false}
         classNames={{ popup: { root: "screenshot-text-style-popup" } }}
         presets={[{ label: "描边", colors: ["#ffffff", "#000000", ...STROKE_COLORS] }]}
-        placement="bottom"
+        placement="bottomLeft"
         onOpenChange={(open) => popup("annotation-outline", open)}
         onChange={(color) => change(applyColor(normalizeHexColor(color.toHexString())))}
         onChangeComplete={(color) => commit(applyColor(normalizeHexColor(color.toHexString())))}
@@ -99,9 +106,234 @@ function Outline({
           <span style={{ borderColor: value.color }} />
         </Button>
       </ColorPicker>
-    </Group>
+    </span>
   );
 }
+const QUICK_COLOR_DOTS = [
+  "#e03131",
+  "#f08c00",
+  "#2f9e44",
+  "#1971c2",
+  "#171717",
+  "#ffffff",
+] as const;
+
+const QUICK_WIDTH_DOTS = [
+  { value: 2, size: 4, label: "细 (2px)" },
+  { value: 4, size: 6, label: "中 (4px)" },
+  { value: 6, size: 8, label: "粗 (6px)" },
+  { value: 10, size: 11, label: "特粗 (10px)" },
+] as const;
+
+function QuickSwatches({
+  value,
+  onSelect,
+}: {
+  value: string;
+  onSelect: (hex: string) => void;
+}) {
+  const current = normalizeHexColor(value);
+  return (
+    <span className="tool-options__group" role="group" aria-label="快捷颜色" style={{ gap: 4 }}>
+      {QUICK_COLOR_DOTS.map((hex) => {
+        const active = current === hex;
+        return (
+          <button
+            key={hex}
+            type="button"
+            aria-label={`快捷色 ${hex}`}
+            title={`快捷色 ${hex}`}
+            aria-pressed={active}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => onSelect(hex)}
+            style={{
+              width: 16,
+              height: 16,
+              borderRadius: "50%",
+              padding: 0,
+              cursor: "pointer",
+              backgroundColor: hex,
+              border: active
+                ? "2px solid var(--ant-color-primary, #1677ff)"
+                : hex === "#ffffff"
+                  ? "1px solid rgba(15, 23, 42, 0.28)"
+                  : "1px solid rgba(255, 255, 255, 0.25)",
+              boxShadow: active ? "0 0 0 1px rgba(255, 255, 255, 0.8)" : undefined,
+            }}
+          />
+        );
+      })}
+    </span>
+  );
+}
+
+function QuickWidthDots({
+  value,
+  onSelect,
+  mixed = false,
+}: {
+  value: number;
+  onSelect: (width: number) => void;
+  mixed?: boolean;
+}) {
+  return (
+    <span className="tool-options__group" role="group" aria-label="线宽快捷档位" style={{ gap: 2 }}>
+      {QUICK_WIDTH_DOTS.map((dot) => {
+        const active = !mixed && value === dot.value;
+        return (
+          <Button
+            key={dot.value}
+            size="small"
+            type={active ? "primary" : "text"}
+            aria-label={dot.label}
+            title={dot.label}
+            onClick={() => onSelect(dot.value)}
+            style={{
+              width: 24,
+              height: 24,
+              padding: 0,
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <span
+              style={{
+                width: dot.size,
+                height: dot.size,
+                borderRadius: "50%",
+                backgroundColor: "currentColor",
+                display: "block",
+              }}
+            />
+          </Button>
+        );
+      })}
+    </span>
+  );
+}
+
+const PICKER_FORMAT_OPTIONS: Array<{
+  value: ScreenshotConfig["color_copy_format"];
+  label: string;
+}> = [
+  { value: "hex", label: "HEX" },
+  { value: "rgb", label: "RGB" },
+  { value: "hsl", label: "HSL" },
+];
+
+function IconToggle({
+  label,
+  active,
+  onClick,
+  children,
+}: {
+  label: string;
+  active: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Tooltip title={label} placement="top" mouseEnterDelay={0.35}>
+      <Button
+        size="small"
+        type={active ? "primary" : "text"}
+        aria-label={label}
+        aria-pressed={active}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={onClick}
+        style={{
+          width: 24,
+          height: 24,
+          padding: 0,
+          display: "inline-flex",
+          alignItems: "center",
+          justifyContent: "center",
+        }}
+      >
+        {children}
+      </Button>
+    </Tooltip>
+  );
+}
+
+function LineStyleIcons({
+  value,
+  mixed = false,
+  onSelect,
+}: {
+  value: LineStyle;
+  mixed?: boolean;
+  onSelect: (style: LineStyle) => void;
+}) {
+  const items: Array<{ value: LineStyle; label: string; dash?: string }> = [
+    { value: "solid", label: "实线" },
+    { value: "dashed", label: "虚线", dash: "4 2" },
+    { value: "dotted", label: "点线", dash: "1.5 2" },
+  ];
+  return (
+    <span className="tool-options__group" role="group" aria-label="线条样式" style={{ gap: 2 }}>
+      {items.map((item) => (
+        <IconToggle
+          key={item.value}
+          label={item.label}
+          active={!mixed && value === item.value}
+          onClick={() => onSelect(item.value)}
+        >
+          <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+            <line
+              x1="1"
+              y1="7"
+              x2="13"
+              y2="7"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeDasharray={item.dash}
+            />
+          </svg>
+        </IconToggle>
+      ))}
+    </span>
+  );
+}
+
+function TextAlignIcons({
+  value,
+  mixed = false,
+  onSelect,
+}: {
+  value: TextStyle["textAlign"];
+  mixed?: boolean;
+  onSelect: (align: TextStyle["textAlign"]) => void;
+}) {
+  return (
+    <span className="tool-options__group" role="group" aria-label="对齐方式" style={{ gap: 2 }}>
+      <IconToggle
+        label="左对齐"
+        active={!mixed && value === "left"}
+        onClick={() => onSelect("left")}
+      >
+        <AlignLeftOutlined />
+      </IconToggle>
+      <IconToggle
+        label="居中对齐"
+        active={!mixed && value === "center"}
+        onClick={() => onSelect("center")}
+      >
+        <AlignCenterOutlined />
+      </IconToggle>
+      <IconToggle
+        label="右对齐"
+        active={!mixed && value === "right"}
+        onClick={() => onSelect("right")}
+      >
+        <AlignRightOutlined />
+      </IconToggle>
+    </span>
+  );
+}
+
 const WIDTHS = [
   { value: 1, label: "1 px" },
   { value: 2, label: "2 px" },
@@ -135,10 +367,11 @@ const FORMATS: Array<{ value: ScreenshotConfig["color_copy_format"]; label: stri
 
 function Group({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <span className="tool-options__group">
-      <span className="tool-options__label">{label}</span>
-      {children}
-    </span>
+    <Tooltip title={label} placement="top" mouseEnterDelay={0.35}>
+      <span className="tool-options__group" aria-label={label}>
+        {children}
+      </span>
+    </Tooltip>
   );
 }
 function Color({
@@ -183,11 +416,12 @@ function Color({
       onClear={clear}
       disabledAlpha
       disabledFormat
+      arrow={false}
       presets={presets}
       classNames={
         name === "text-color" ? { popup: { root: "screenshot-text-style-popup" } } : undefined
       }
-      placement="bottom"
+      placement="bottomLeft"
       onOpenChange={(open) => popup(name, open)}
       onChange={(color) => {
         if (!color.cleared) change(normalizeHexColor(color.toHexString()));
@@ -209,10 +443,15 @@ function Color({
       </Button>
     </ColorPicker>
   );
-  return compact ? (
-    <span className="tool-options__group tool-options__group--color-only">{picker}</span>
-  ) : (
-    <Group label={label}>{picker}</Group>
+  return (
+    <span
+      className={
+        compact ? "tool-options__group tool-options__group--color-only" : "tool-options__group"
+      }
+      aria-label={label}
+    >
+      {picker}
+    </span>
   );
 }
 function Choice({
@@ -464,29 +703,17 @@ const ToolOptionsBar = forwardRef<HTMLDivElement, Props>(function ToolOptionsBar
         />
       )}
       {tool === "picker" && (
-        <>
-          <Choice
-            label="复制格式"
-            value={settings.pickerFormat}
-            options={FORMATS}
-            name="picker-format"
-            change={(value) =>
-              onChange({ pickerFormat: value as ScreenshotConfig["color_copy_format"] })
-            }
-            popup={popup}
-          />
-          <PaletteBrowser
-            key={paletteSessionKey}
-            palette={palette}
-            busy={paletteBusy}
-            loading={paletteLoading}
-            error={paletteError}
-            onReload={onPaletteReload}
-            onCopy={onPaletteCopy}
-            onFavorite={onPaletteFavorite}
-            onOpenChange={(open) => popup("palette-browser", open)}
-          />
-        </>
+        <Segmented<ScreenshotConfig["color_copy_format"]>
+          size="small"
+          aria-label="复制格式"
+          value={
+            settings.pickerFormat === "rgb" || settings.pickerFormat === "hsl"
+              ? settings.pickerFormat
+              : "hex"
+          }
+          options={PICKER_FORMAT_OPTIONS}
+          onChange={(value) => onChange({ pickerFormat: value })}
+        />
       )}
       {tool === "mosaic" && (
         <>
@@ -541,6 +768,13 @@ const ToolOptionsBar = forwardRef<HTMLDivElement, Props>(function ToolOptionsBar
         ? sharedOptions
         : (tool === "rect" || tool === "ellipse" || tool === "diamond") && (
             <>
+              <QuickSwatches
+                value={settings.strokeColor}
+                onSelect={(strokeColor) => {
+                  onChange({ strokeColor });
+                  onColorCommit?.(strokeColor);
+                }}
+              />
               {color}
               <Color
                 label="填充"
@@ -554,124 +788,124 @@ const ToolOptionsBar = forwardRef<HTMLDivElement, Props>(function ToolOptionsBar
                 palette={palette}
                 compact
               />
-
-              {width}
-              <Choice
-                label="样式"
+              <Divider type="vertical" style={{ margin: "0 2px" }} />
+              <QuickWidthDots
+                value={settings.strokeWidth}
+                mixed={isMixed("strokeWidth")}
+                onSelect={(strokeWidth) => onChange({ strokeWidth })}
+              />
+              <Divider type="vertical" style={{ margin: "0 2px" }} />
+              <LineStyleIcons
                 value={settings.lineStyle}
-                options={[...LINE_STYLE_OPTIONS]}
-                name="frame-line-style"
-                compactWidth={76}
-                change={(value) => onChange({ lineStyle: value as LineStyle })}
-                popup={popup}
                 mixed={isMixed("lineStyle")}
-              />
-              <Choice
-                label="填充"
-                value={settings.fillStyle}
-                options={[...FILL_STYLE_OPTIONS]}
-                name="frame-fill-style"
-                change={(value) => onChange({ fillStyle: value as FillStyle })}
-                popup={popup}
-                mixed={isMixed("fillStyle")}
-              />
-              <Choice
-                label="笔触"
-                value={settings.roughness === 0 ? 0 : 2}
-                options={[...ROUGHNESS_OPTIONS]}
-                name="frame-roughness"
-                change={(value) => onChange({ roughness: value as Roughness })}
-                popup={popup}
-                mixed={isMixed("roughness")}
+                onSelect={(lineStyle) => onChange({ lineStyle })}
               />
               {tool === "rect" && (
-                <Choice
-                  label="边角"
-                  value={settings.roundness}
-                  options={ROUNDNESS_OPTIONS}
-                  name="rectangle-roundness"
-                  change={(value) => onChange({ roundness: value as ToolSettings["roundness"] })}
-                  popup={popup}
-                  mixed={isMixed("roundness")}
-                />
+                <IconToggle
+                  label={settings.roundness === "round" ? "圆角矩形（点击切直角）" : "直角矩形（点击切圆角）"}
+                  active={!isMixed("roundness") && settings.roundness === "round"}
+                  onClick={() =>
+                    onChange({ roundness: settings.roundness === "round" ? "sharp" : "round" })
+                  }
+                >
+                  <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                    <rect
+                      x="2"
+                      y="3"
+                      width="10"
+                      height="8"
+                      rx={settings.roundness === "round" ? 3 : 0}
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.6"
+                    />
+                  </svg>
+                </IconToggle>
               )}
-              {opacity}
+              <IconToggle
+                label={settings.roughness === 0 ? "规整线条（点击切手绘）" : "手绘笔触（点击切规整）"}
+                active={!isMixed("roughness") && settings.roughness !== 0}
+                onClick={() => onChange({ roughness: settings.roughness === 0 ? 2 : 0 })}
+              >
+                <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                  <path
+                    d="M2 9 C4 4, 6 10, 8 5 C10 2, 11 9, 12 7"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              </IconToggle>
             </>
           )}
       {!sharedOptions && (tool === "arrow" || tool === "line") && (
         <>
+          <QuickSwatches
+            value={settings.strokeColor}
+            onSelect={(strokeColor) => {
+              onChange({ strokeColor });
+              onColorCommit?.(strokeColor);
+            }}
+          />
           {color}
-          {width}
-          {tool === "arrow" && (
-            <>
-              <Choice
-                label="形状"
-                value={normalizeArrowStyle(settings.arrowStyle)}
-                options={ARROW_SHAPE_CHOICES}
-                name="arrow-style"
-                compactWidth={82}
-                change={(value) => onChange({ arrowStyle: value as ArrowStyle })}
-                popup={popup}
-                mixed={isMixed("arrowStyle")}
-              />
-              <Choice
-                label="起点"
-                value={settings.startArrowhead}
-                options={[...ARROWHEAD_OPTIONS]}
-                name="arrow-start"
-                compactWidth={94}
-                change={(value) => onChange({ startArrowhead: value as Arrowhead })}
-                popup={popup}
-                mixed={isMixed("startArrowhead")}
-              />
-              <Choice
-                label="终点"
-                value={settings.endArrowhead}
-                options={[...ARROWHEAD_OPTIONS]}
-                name="arrow-end"
-                compactWidth={94}
-                change={(value) => onChange({ endArrowhead: value as Arrowhead })}
-                popup={popup}
-                mixed={isMixed("endArrowhead")}
-              />
-            </>
-          )}
-          <Choice
-            label="样式"
+          <Divider type="vertical" style={{ margin: "0 2px" }} />
+          <QuickWidthDots
+            value={settings.strokeWidth}
+            mixed={isMixed("strokeWidth")}
+            onSelect={(strokeWidth) => onChange({ strokeWidth })}
+          />
+          <Divider type="vertical" style={{ margin: "0 2px" }} />
+          <LineStyleIcons
             value={settings.lineStyle}
-            options={[...LINE_STYLE_OPTIONS]}
-            name="arrow-line-style"
-            compactWidth={76}
-            change={(value) => onChange({ lineStyle: value as LineStyle })}
-            popup={popup}
             mixed={isMixed("lineStyle")}
+            onSelect={(lineStyle) => onChange({ lineStyle })}
           />
-          <Choice
-            label="笔触"
-            value={settings.roughness === 0 ? 0 : 2}
-            options={[...ROUGHNESS_OPTIONS]}
-            name={`${tool}-roughness`}
-            change={(value) => onChange({ roughness: value as Roughness })}
-            popup={popup}
-            mixed={isMixed("roughness")}
-          />
-          {opacity}
+          {tool === "arrow" && (
+            <Choice
+              label="形状"
+              value={normalizeArrowStyle(settings.arrowStyle)}
+              options={ARROW_SHAPE_CHOICES}
+              name="arrow-style"
+              compactWidth={76}
+              change={(value) => onChange({ arrowStyle: value as ArrowStyle })}
+              popup={popup}
+              mixed={isMixed("arrowStyle")}
+            />
+          )}
+          <IconToggle
+            label={settings.roughness === 0 ? "规整线条（点击切手绘）" : "手绘笔触（点击切规整）"}
+            active={!isMixed("roughness") && settings.roughness !== 0}
+            onClick={() => onChange({ roughness: settings.roughness === 0 ? 2 : 0 })}
+          >
+            <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+              <path
+                d="M2 9 C4 4, 6 10, 8 5 C10 2, 11 9, 12 7"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+              />
+            </svg>
+          </IconToggle>
         </>
       )}
       {!sharedOptions && tool === "pen" && (
         <>
-          {color}
-          <Choice
-            label="宽度"
-            value={settings.penWidth}
-            options={WIDTHS}
-            name="pen-width"
-            change={(value) => onChange({ penWidth: selectNumber(value) })}
-            popup={popup}
-            compactWidth={62}
-            mixed={isMixed("strokeWidth")}
+          <QuickSwatches
+            value={settings.strokeColor}
+            onSelect={(strokeColor) => {
+              onChange({ strokeColor });
+              onColorCommit?.(strokeColor);
+            }}
           />
-          {opacity}
+          {color}
+          <Divider type="vertical" style={{ margin: "0 2px" }} />
+          <QuickWidthDots
+            value={settings.penWidth}
+            mixed={isMixed("strokeWidth")}
+            onSelect={(penWidth) => onChange({ penWidth })}
+          />
         </>
       )}
       {!sharedOptions && tool === "text" && (
@@ -682,13 +916,20 @@ const ToolOptionsBar = forwardRef<HTMLDivElement, Props>(function ToolOptionsBar
             aria-label="文字样式"
             data-screenshot-text-style
           >
+            <QuickSwatches
+              value={settings.strokeColor}
+              onSelect={(strokeColor) => {
+                onChange({ strokeColor });
+                onColorCommit?.(strokeColor);
+              }}
+            />
             {color}
             <Choice
               label="字体"
               value={settings.textStyle.font}
               options={systemFontOptions(fontFavorites)}
               name="text-font"
-              compactWidth={132}
+              compactWidth={112}
               change={(value) =>
                 onChange({ textStyle: { ...settings.textStyle, font: value as TextStyle["font"] } })
               }
@@ -703,7 +944,7 @@ const ToolOptionsBar = forwardRef<HTMLDivElement, Props>(function ToolOptionsBar
                 label: `${value}px`,
               }))}
               name="text-size"
-              compactWidth={66}
+              compactWidth={62}
               change={(value) =>
                 onChange({
                   textStyle: {
@@ -715,25 +956,15 @@ const ToolOptionsBar = forwardRef<HTMLDivElement, Props>(function ToolOptionsBar
               popup={popup}
               mixed={isMixed("fontSize")}
             />
-            <Choice
-              label="对齐"
+            <TextAlignIcons
               value={settings.textStyle.textAlign}
-              options={TEXT_ALIGN_OPTIONS}
-              name="text-align"
-              compactWidth={70}
-              change={(value) =>
+              mixed={isMixed("textAlign")}
+              onSelect={(textAlign) =>
                 onChange({
-                  textStyle: {
-                    ...settings.textStyle,
-                    textAlign: value as TextStyle["textAlign"],
-                  },
+                  textStyle: { ...settings.textStyle, textAlign },
                 })
               }
-              popup={popup}
-              mixed={isMixed("textAlign")}
             />
-
-            {opacity}
           </span>
           <Divider vertical className="tool-options__style-divider" />
           <span
@@ -767,8 +998,51 @@ const ToolOptionsBar = forwardRef<HTMLDivElement, Props>(function ToolOptionsBar
                 });
               }}
               popup={popup}
-              compactWidth={70}
+              compactWidth={64}
             />
+            <IconToggle
+              label="自动反色描边"
+              active={
+                settings.outline.enabled &&
+                normalizeHexColor(settings.outline.color) ===
+                  autoContrastOutlineColor(settings.strokeColor)
+              }
+              onClick={() => {
+                const autoColor = autoContrastOutlineColor(settings.strokeColor);
+                const isAlreadyAuto =
+                  settings.outline.enabled &&
+                  normalizeHexColor(settings.outline.color) === autoColor;
+                onChange({
+                  outline: isAlreadyAuto
+                    ? { ...settings.outline, enabled: false }
+                    : {
+                        enabled: true,
+                        color: autoColor,
+                        width: settings.outline.width || 1,
+                      },
+                });
+              }}
+            >
+              <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                <circle cx="7" cy="7" r="5.2" fill="none" stroke="currentColor" strokeWidth="1.4" />
+                <path d="M7 1.8 A5.2 5.2 0 0 1 7 12.2 Z" fill="currentColor" />
+              </svg>
+            </IconToggle>
+            <Divider type="vertical" style={{ margin: "0 2px" }} />
+            <IconToggle
+              label="文字底色胶囊"
+              active={Boolean(settings.textStyle.backdrop)}
+              onClick={() =>
+                onChange({
+                  textStyle: {
+                    ...settings.textStyle,
+                    backdrop: !settings.textStyle.backdrop,
+                  },
+                })
+              }
+            >
+              <BgColorsOutlined />
+            </IconToggle>
           </span>
         </>
       )}

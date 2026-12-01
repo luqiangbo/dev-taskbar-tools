@@ -90,6 +90,8 @@ describe("截图文字工具栏", () => {
       "tool-options__style-divider",
       'aria-label="描边颜色：#ffffff"',
       'aria-label="描边粗细"',
+      'aria-label="自动反色描边"',
+      'aria-label="文字底色胶囊"',
     ];
     const positions = controls.map((control) => markup.indexOf(control));
     expect(positions.every((position) => position >= 0)).toBe(true);

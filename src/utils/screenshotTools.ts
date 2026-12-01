@@ -9,7 +9,6 @@ export const SCREENSHOT_TOOL_IDS = [
   "number",
   "ellipse",
   "diamond",
-  "picker",
   "eraser",
   "select",
 ] as const;
@@ -29,7 +28,6 @@ export const SCREENSHOT_TOOL_LABELS: Record<ScreenshotToolId, string> = {
   diamond: "菱形",
   highlight: "高亮",
   translate: "翻译",
-  picker: "取色",
   number: "序号",
   eraser: "橡皮擦",
 };

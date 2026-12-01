@@ -24,9 +24,14 @@ function drawText(
   context.font = `${obj.bold ? "700" : "400"} ${fontPx}px ${fontFamily(obj.font)}`;
   context.textBaseline = "top";
   const strokeWidth = obj.strokeWidth * obj.scale * obj.transformScale;
+  if ("letterSpacing" in context) {
+    (context as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing =
+      `${(Math.max(fontPx * 0.04, strokeWidth * 0.6)).toFixed(2)}px`;
+  }
   if (strokeWidth > 0) {
     context.lineWidth = strokeWidth;
     context.lineJoin = "round";
+    context.miterLimit = 2;
     context.strokeStyle = obj.strokeColor;
   }
   wrapTextLines(obj.text, width - padding * 2, (value) => context.measureText(value).width).forEach(

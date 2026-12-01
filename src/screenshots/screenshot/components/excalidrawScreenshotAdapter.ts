@@ -76,7 +76,8 @@ function sameTextStyle(left?: TextStyle, right?: TextStyle): boolean {
     left?.opacity === right?.opacity &&
     left?.bold === right?.bold &&
     left?.strokeColor === right?.strokeColor &&
-    left?.strokeWidth === right?.strokeWidth
+    left?.strokeWidth === right?.strokeWidth &&
+    Boolean(left?.backdrop) === Boolean(right?.backdrop)
   );
 }
 

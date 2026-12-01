@@ -2,6 +2,7 @@ import {
   Excalidraw,
   CaptureUpdateAction,
   getCommonBounds,
+  sceneCoordsToViewportCoords,
   viewportCoordsToSceneCoords,
   FONT_FAMILY,
   convertToExcalidrawElements,
@@ -18,6 +19,7 @@ import {
   useState,
 } from "react";
 import type { AnnotTool } from "./AnnotationToolbar";
+import { autoContrastBackdropColor } from "./toolOptionValues";
 import { MosaicDrawingLayer } from "./MosaicDrawingLayer";
 import { SpecialToolLayer } from "./SpecialToolLayer";
 import {
@@ -56,7 +58,7 @@ import {
 import { annotationHitTest } from "./annotationHitTest";
 import { captureAnnotationCanvas } from "./captureAnnotationCanvas";
 import { SYSTEM_FONTS } from "./systemFonts";
-import { readTextOutline } from "./textTypes";
+import { readTextBackdrop, readTextOutline } from "./textTypes";
 
 export interface ExcalidrawScreenshotEditorHandle {
   clearSelection: () => void;
@@ -282,6 +284,18 @@ const ExcalidrawScreenshotEditor = forwardRef<ExcalidrawScreenshotEditorHandle, 
     const [ready, setReady] = useState(false);
     const [failed, setFailed] = useState(false);
     const [mosaicActive, setMosaicActive] = useState(false);
+    const [textBackdrops, setTextBackdrops] = useState<
+      Array<{
+        id: string;
+        left: number;
+        top: number;
+        width: number;
+        height: number;
+        background: string;
+        border: string;
+        angle: number;
+      }>
+    >([]);
     const mosaicActiveRef = useRef(false);
     const cropRef = useRef<ExcalidrawCrop | null>(null);
     const captureKeyRef = useRef("");
@@ -426,23 +440,58 @@ const ExcalidrawScreenshotEditor = forwardRef<ExcalidrawScreenshotEditorHandle, 
                     }),
               }
             : {}),
-          ...(kind === "text" && changes.textStyle !== undefined
+          ...(element.type === "text" && changes.textStyle !== undefined
             ? {
-                strokeColor: changes.textStyle.color,
-                fontSize: changes.textStyle.fontSize,
-                fontFamily: fontFamilyValue(changes.textStyle.font),
-                textAlign: changes.textStyle.textAlign,
-                opacity: changes.textStyle.opacity,
+                ...(changes.textStyle.color !== element.strokeColor
+                  ? { strokeColor: changes.textStyle.color }
+                  : {}),
+                ...(changes.textStyle.fontSize !== element.fontSize
+                  ? { fontSize: changes.textStyle.fontSize }
+                  : {}),
+                ...(fontFamilyValue(changes.textStyle.font) !== element.fontFamily
+                  ? { fontFamily: fontFamilyValue(changes.textStyle.font) }
+                  : {}),
+                ...(changes.textStyle.textAlign !== element.textAlign
+                  ? { textAlign: changes.textStyle.textAlign }
+                  : {}),
+                ...(changes.textStyle.opacity !== element.opacity
+                  ? { opacity: changes.textStyle.opacity }
+                  : {}),
               }
             : {}),
-          ...(kind === "text" && changes.outline
+          ...(kind === "text" &&
+          (changes.outline ||
+            changes.textStyle?.backdrop !== undefined ||
+            (changes.strokeColor !== undefined && readTextBackdrop(element.customData).enabled))
             ? {
                 customData: {
                   ...element.customData,
-                  dockmapperTextOutline: {
-                    color: changes.outline.color,
-                    width: changes.outline.enabled ? changes.outline.width : 0,
-                  },
+                  ...(changes.outline
+                    ? {
+                        dockmapperTextOutline: {
+                          color: changes.outline.color,
+                          width: changes.outline.enabled ? changes.outline.width : 0,
+                        },
+                      }
+                    : {}),
+                  ...(changes.textStyle?.backdrop !== undefined ||
+                  (changes.strokeColor !== undefined &&
+                    readTextBackdrop(element.customData).enabled)
+                    ? {
+                        dockmapperTextBackdrop: {
+                          enabled:
+                            changes.textStyle?.backdrop !== undefined
+                              ? Boolean(changes.textStyle.backdrop)
+                              : true,
+                          ...autoContrastBackdropColor(
+                            changes.strokeColor ??
+                              changes.textStyle?.color ??
+                              element.strokeColor ??
+                              "#e03131",
+                          ),
+                        },
+                      }
+                    : {}),
                 },
               }
             : {}),
@@ -476,8 +525,12 @@ const ExcalidrawScreenshotEditor = forwardRef<ExcalidrawScreenshotEditorHandle, 
         }
         return newElementWith(element, patch as never);
       });
+      const updatedEditing = editingStyleId
+        ? elements.find((item) => item.id === editingStyleId)
+        : undefined;
       api.updateScene({
         elements,
+        ...(updatedEditing ? { appState: { editingTextElement: updatedEditing } as never } : {}),
         captureUpdate: commit ? CaptureUpdateAction.IMMEDIATELY : CaptureUpdateAction.EVENTUALLY,
       });
     }, []);
@@ -583,6 +636,101 @@ const ExcalidrawScreenshotEditor = forwardRef<ExcalidrawScreenshotEditorHandle, 
       (elements, appState) => {
         appStateRef.current = appState as unknown as Record<string, unknown>;
         scheduleAlignment();
+        // Auto-attach text backdrop to newly created text elements when backdrop toggle is active.
+        if (textStyleRef.current.backdrop) {
+          const needsBackdrop = elements.some(
+            (el) =>
+              !el.isDeleted &&
+              el.type === "text" &&
+              el.customData?.dockmapperTextBackdrop === undefined,
+          );
+          if (needsBackdrop) {
+            const editor = apiRef.current;
+            const capture = captureKeyRef.current;
+            queueMicrotask(() => {
+              if (apiRef.current !== editor || captureKeyRef.current !== capture || !editor) return;
+              const current = editor.getSceneElements();
+              let changed = false;
+              const updated = current.map((el) => {
+                if (
+                  !el.isDeleted &&
+                  el.type === "text" &&
+                  el.customData?.dockmapperTextBackdrop === undefined
+                ) {
+                  changed = true;
+                  return newElementWith(el, {
+                    customData: {
+                      ...el.customData,
+                      dockmapperTextBackdrop: {
+                        enabled: true,
+                        ...autoContrastBackdropColor(el.strokeColor || "#e03131"),
+                      },
+                    },
+                  });
+                }
+                return el;
+              });
+              if (changed) {
+                editor.updateScene({
+                  elements: updated,
+                  captureUpdate: CaptureUpdateAction.NEVER,
+                });
+              }
+            });
+          }
+        }
+        // Sync live rounded translucent text capsules behind Excalidraw's transparent canvas.
+        const hostRect = rootRef.current?.getBoundingClientRect();
+        const zoom = appState.zoom?.value ?? 1;
+        const nextBackdrops: Array<{
+          id: string;
+          left: number;
+          top: number;
+          width: number;
+          height: number;
+          background: string;
+          border: string;
+          angle: number;
+        }> = [];
+        for (const el of elements) {
+          if (el.isDeleted || el.type !== "text") continue;
+          const backdrop = readTextBackdrop(el.customData);
+          if (!backdrop.enabled) continue;
+          const pos = sceneCoordsToViewportCoords(
+            { sceneX: el.x, sceneY: el.y },
+            appState as never,
+          );
+          const left = pos.x - (hostRect?.left ?? 0);
+          const top = pos.y - (hostRect?.top ?? 0);
+          nextBackdrops.push({
+            id: el.id,
+            left,
+            top,
+            width: Math.max(8, el.width * zoom),
+            height: Math.max(12, el.height * zoom),
+            background: backdrop.background,
+            border: backdrop.border,
+            angle: el.angle ?? 0,
+          });
+        }
+        setTextBackdrops((prev) => {
+          if (
+            prev.length === nextBackdrops.length &&
+            prev.every(
+              (item, idx) =>
+                item.id === nextBackdrops[idx].id &&
+                Math.abs(item.left - nextBackdrops[idx].left) < 0.5 &&
+                Math.abs(item.top - nextBackdrops[idx].top) < 0.5 &&
+                Math.abs(item.width - nextBackdrops[idx].width) < 0.5 &&
+                Math.abs(item.height - nextBackdrops[idx].height) < 0.5 &&
+                item.background === nextBackdrops[idx].background &&
+                item.angle === nextBackdrops[idx].angle,
+            )
+          ) {
+            return prev;
+          }
+          return nextBackdrops;
+        });
         if (appState.activeTool.type === "line") {
           const capture = captureKeyRef.current;
           const editor = apiRef.current;
@@ -753,6 +901,7 @@ const ExcalidrawScreenshotEditor = forwardRef<ExcalidrawScreenshotEditorHandle, 
                       font: textFontFromValue(element.fontFamily),
                       textAlign: element.textAlign as TextStyle["textAlign"],
                       opacity: element.opacity,
+                      backdrop: readTextBackdrop(element.customData).enabled,
                       strokeColor: textOutline.color,
                       strokeWidth: textOutline.width,
                     }
@@ -896,6 +1045,37 @@ const ExcalidrawScreenshotEditor = forwardRef<ExcalidrawScreenshotEditorHandle, 
           }
         }}
       >
+        {textBackdrops.length > 0 && (
+          <div
+            aria-hidden="true"
+            style={{
+              position: "absolute",
+              inset: 0,
+              pointerEvents: "none",
+              overflow: "hidden",
+              zIndex: 0,
+            }}
+          >
+            {textBackdrops.map((item) => (
+              <div
+                key={item.id}
+                style={{
+                  position: "absolute",
+                  left: item.left - 6,
+                  top: item.top - 3,
+                  width: item.width + 12,
+                  height: item.height + 6,
+                  borderRadius: Math.min(6, (item.height + 6) * 0.3, (item.width + 12) * 0.25),
+                  background: item.background,
+                  border: `1px solid ${item.border}`,
+                  boxSizing: "border-box",
+                  transform: item.angle ? `rotate(${item.angle}rad)` : undefined,
+                  transformOrigin: "center center",
+                }}
+              />
+            ))}
+          </div>
+        )}
         <Excalidraw
           excalidrawAPI={handleApi}
           initialData={EXCALIDRAW_INITIAL_DATA}

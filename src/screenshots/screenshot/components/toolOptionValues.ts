@@ -43,3 +43,27 @@ export function normalizeHexColor(value: string): string {
   }
   return "#000000";
 }
+
+function hexLuminance(hex: string): number {
+  const clean = normalizeHexColor(hex);
+  const r = parseInt(clean.slice(1, 3), 16) / 255;
+  const g = parseInt(clean.slice(3, 5), 16) / 255;
+  const b = parseInt(clean.slice(5, 7), 16) / 255;
+  const lin = (v: number) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+
+/** Returns a crisp contrasting outline hex color (#171717 for light text, #ffffff for dark/vivid text). */
+export function autoContrastOutlineColor(textColor: string): string {
+  return hexLuminance(textColor) > 0.55 ? "#171717" : "#ffffff";
+}
+
+/** Returns a translucent rounded capsule fill & border contrasting with the text color. */
+export function autoContrastBackdropColor(textColor: string): {
+  background: string;
+  border: string;
+} {
+  return hexLuminance(textColor) > 0.55
+    ? { background: "rgba(18, 22, 28, 0.82)", border: "rgba(255, 255, 255, 0.16)" }
+    : { background: "rgba(255, 255, 255, 0.88)", border: "rgba(15, 23, 42, 0.14)" };
+}
