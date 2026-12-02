@@ -230,3 +230,94 @@ test("真实 Git 能快进落后的分支，并拒绝覆盖并发新增提交", 
   });
   assert.equal(await git(["--git-dir", fork, "rev-parse", "refs/heads/master"]), concurrent);
 });
+
+test("compare API 因上游负载返回 HTTP 500 时回退到非强制快进", async () => {
+  const sha = "a".repeat(40);
+  const { calls, gitCalls, run } = await simulate({
+    [`/repos/microsoft/winget-pkgs/compare/${sha}...publisher:master`]: {
+      status: 500,
+      body: { message: "Server Error: Sorry, this diff is temporarily unavailable due to heavy server load." },
+    },
+    "/repos/publisher/winget-pkgs/git/ref/heads/master": { object: { sha: "b".repeat(40) } },
+  });
+  await run();
+  assert.deepEqual(calls.filter((call) => call.method !== "GET"), [{
+    path: "/repos/publisher/winget-pkgs/git/refs/heads/master",
+    method: "PATCH",
+    body: { sha, force: false },
+  }]);
+  assert.equal(gitCalls.length, 0);
+});
+
+test("compare API 返回 HTTP 500 但 fork 已指向最新提交时不执行写入", async () => {
+  const sha = "a".repeat(40);
+  const { calls, gitCalls, run } = await simulate({
+    [`/repos/microsoft/winget-pkgs/compare/${sha}...publisher:master`]: {
+      status: 500,
+      body: { message: "Server Error" },
+    },
+    "/repos/publisher/winget-pkgs/git/ref/heads/master": { object: { sha } },
+  });
+  await run();
+  assert.ok(calls.every((call) => call.method === "GET"));
+  assert.equal(gitCalls.length, 0);
+});
+
+test("compare API 返回 HTTP 500 且引用 PATCH 返回 422 时改用 blobless 非强制 Git 快进", async () => {
+  const { fastForwardWingetFork } = await import("./winget-fork.mjs");
+  const sha = "a".repeat(40);
+  const { gitCalls, run } = await simulate({
+    [`/repos/microsoft/winget-pkgs/compare/${sha}...publisher:master`]: {
+      status: 500,
+      body: { message: "Server Error" },
+    },
+    "/repos/publisher/winget-pkgs/git/refs/heads/master": { status: 422, body: { message: "Update rejected" } },
+    "/repos/publisher/winget-pkgs/git/ref/heads/master": { object: { sha: "b".repeat(40) } },
+  });
+  let refReads = 0;
+  const { syncWingetFork } = await import("./winget-fork.mjs");
+  await syncWingetFork({
+    token: "winget-pat",
+    fetchImpl: async (url, options) => {
+      const path = new URL(url).pathname;
+      if (path === "/user") return new Response(JSON.stringify({ login: "publisher" }));
+      if (path === "/repos/publisher/winget-pkgs") {
+        return new Response(JSON.stringify({
+          fork: true, default_branch: "master",
+          parent: { full_name: "microsoft/winget-pkgs", default_branch: "master" },
+        }));
+      }
+      if (path === "/repos/microsoft/winget-pkgs/git/ref/heads/master") {
+        return new Response(JSON.stringify({ object: { sha } }));
+      }
+      if (path === `/repos/microsoft/winget-pkgs/compare/${sha}...publisher:master`) {
+        return new Response(JSON.stringify({ message: "Server Error" }), { status: 500 });
+      }
+      if (path === "/repos/publisher/winget-pkgs/git/refs/heads/master" && options.method === "PATCH") {
+        return new Response(JSON.stringify({ message: "Update rejected" }), { status: 422 });
+      }
+      if (path === "/repos/publisher/winget-pkgs/git/ref/heads/master") {
+        refReads += 1;
+        return new Response(JSON.stringify({ object: { sha: refReads === 1 ? "b".repeat(40) : sha } }));
+      }
+      throw new Error(`Unexpected path: ${path}`);
+    },
+    gitSync: async (options) => { gitCalls.push(options); },
+    log: () => {},
+  });
+  assert.equal(gitCalls.length, 1);
+  assert.equal(gitCalls[0].behindBy, null);
+
+  const calls = [];
+  await fastForwardWingetFork({
+    token: "test-secret", forkRepo: "publisher/winget-pkgs", branch: "master",
+    sha, behindBy: null, createDirectory: async () => "test-bare-repository",
+    run: async (file, args, options) => { calls.push({ file, args, options }); },
+  });
+  assert.deepEqual(calls[1].args, [
+    "--git-dir", "test-bare-repository", "fetch", "--quiet", "--no-tags",
+    "--filter=blob:none", "https://github.com/microsoft/winget-pkgs.git", sha,
+  ]);
+  assert.ok(!calls[2].args.some((arg) => /--force|^\+/.test(arg)));
+  void run;
+});

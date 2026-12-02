@@ -34,8 +34,12 @@ export async function fastForwardWingetFork({ token, forkRepo, branch, sha, behi
   }
   await git(["init", "--bare", directory]);
   // Include the fork's existing ancestor so pushing is not a disconnected shallow update.
-  await git(["--git-dir", directory, "fetch", "--quiet", "--no-tags", `--depth=${behindBy + 1}`,
-    "https://github.com/microsoft/winget-pkgs.git", sha]);
+  const fetchArgs = Number.isSafeInteger(behindBy) && behindBy >= 0
+    ? ["--git-dir", directory, "fetch", "--quiet", "--no-tags", `--depth=${behindBy + 1}`,
+        "https://github.com/microsoft/winget-pkgs.git", sha]
+    : ["--git-dir", directory, "fetch", "--quiet", "--no-tags", "--filter=blob:none",
+        "https://github.com/microsoft/winget-pkgs.git", sha];
+  await git(fetchArgs);
   // The server rejects any concurrent divergent change. Never use --force here.
   await git(["--git-dir", directory, "push", "--porcelain", `https://github.com/${forkRepo}.git`,
     `${sha}:refs/heads/${branch}`]);
@@ -81,23 +85,35 @@ export async function syncWingetFork({ token = process.env.WINGET_CREATE_GITHUB_
   const upstream = await api(`/repos/microsoft/winget-pkgs/git/ref/heads/${upstreamBranch}`);
   const sha = upstream.object?.sha;
   if (!/^[a-f0-9]{40}$/i.test(sha ?? "")) throw new Error("Winget upstream commit SHA is invalid");
-  const comparison = await api(`/repos/microsoft/winget-pkgs/compare/${sha}...${user.login}:${branch}`);
-  if (!Number.isSafeInteger(comparison.ahead_by) || comparison.ahead_by < 0 ||
-      !Number.isSafeInteger(comparison.behind_by) || comparison.behind_by < 0) {
-    throw new Error("Winget fork comparison did not return commit counts");
+  let behindBy = null;
+  try {
+    const comparison = await api(`/repos/microsoft/winget-pkgs/compare/${sha}...${user.login}:${branch}`);
+    if (!Number.isSafeInteger(comparison.ahead_by) || comparison.ahead_by < 0 ||
+        !Number.isSafeInteger(comparison.behind_by) || comparison.behind_by < 0) {
+      throw new Error("Winget fork comparison did not return commit counts");
+    }
+    log(`Winget fork ${forkRepo}: ${comparison.ahead_by} ahead, ${comparison.behind_by} behind upstream.`);
+    if (comparison.ahead_by > 0) {
+      throw new Error(`${forkRepo}/${fork.default_branch} has unique commits; synchronize it manually before retrying. No forced update was attempted.`);
+    }
+    if (comparison.behind_by === 0) return;
+    behindBy = comparison.behind_by;
+  } catch (error) {
+    if (!(error?.status >= 500 && error.status < 600)) throw error;
+    log(`Winget compare API returned HTTP ${error.status}; checking fork head and attempting non-forced fast-forward.`);
+    const current = await api(`/repos/${forkRepo}/git/ref/heads/${branch}`);
+    if (current.object?.sha === sha) {
+      log(`Winget fork ${forkRepo}/${fork.default_branch} is already at ${sha}.`);
+      return;
+    }
   }
-  log(`Winget fork ${forkRepo}: ${comparison.ahead_by} ahead, ${comparison.behind_by} behind upstream.`);
-  if (comparison.ahead_by > 0) {
-    throw new Error(`${forkRepo}/${fork.default_branch} has unique commits; synchronize it manually before retrying. No forced update was attempted.`);
-  }
-  if (comparison.behind_by === 0) return;
   let updated;
   try {
     updated = await api(`/repos/${forkRepo}/git/refs/heads/${branch}`, "PATCH", { sha, force: false });
   } catch (error) {
     if (error.status !== 404 && error.status !== 422) throw error;
     log(`Winget reference API returned HTTP ${error.status}; attempting a non-forced Git fetch/push.`);
-    await gitSync({ token, forkRepo, branch: fork.default_branch, sha, behindBy: comparison.behind_by });
+    await gitSync({ token, forkRepo, branch: fork.default_branch, sha, behindBy });
     updated = await api(`/repos/${forkRepo}/git/ref/heads/${branch}`);
   }
   if (updated.object?.sha !== sha) throw new Error("Winget fork update did not return the expected upstream SHA");
