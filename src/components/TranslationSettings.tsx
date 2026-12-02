@@ -95,7 +95,7 @@ export default function TranslationSettings() {
       if (disposed) return;
       setSaved(result);
       setDraft(settingsDraft(result));
-      setTrialTarget(result.target);
+      setTrialTarget(null);
       setEditing(!translationConfigured(result));
       if (error) setSaveError(`上次翻译设置未保存：${String(error)}`);
     })().catch((error) => {
@@ -174,7 +174,7 @@ export default function TranslationSettings() {
       drafts.current = {};
       setSaved(result);
       setDraft(settingsDraft(result));
-      setTrialTarget(result.target);
+      setTrialTarget(null);
       setEditing(true);
       notification.success({ message: "翻译配置已重置", description: "可重新选择模型并填写 Key。" });
     } catch (error) {
@@ -546,7 +546,7 @@ export default function TranslationSettings() {
                       trialState.pending ||
                       credentialSaving ||
                       resetting ||
-                      (draft[keyField] !== "" && !credentialReady) ||
+                      ((!configured || draft[keyField] !== "") && !credentialReady) ||
                       Boolean(settingsError)
                     }
                     onClick={() => void saveCredentials()}
@@ -863,7 +863,7 @@ export default function TranslationSettings() {
         </Card>
       </div>
       <Modal
-        open={guideOpen}
+        open={active && guideOpen}
         onCancel={() => setGuideOpen(false)}
         footer={null}
         width={480}

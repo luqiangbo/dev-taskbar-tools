@@ -8,6 +8,7 @@ type Handle = ResizeHandle | "move";
 export function useSelectionDrag<Baseline>(options: {
   enabled: boolean;
   blocked: boolean;
+  spaceBlocked?: boolean | (() => boolean);
   generation: number;
   selection: Selection | null;
   createBaseline: () => Baseline | null;
@@ -124,6 +125,7 @@ export function useSelectionDrag<Baseline>(options: {
       )
         return;
       if (event.code === "Space") {
+        if (typeof o.spaceBlocked === "function" ? o.spaceBlocked() : o.spaceBlocked) return;
         event.preventDefault();
         event.stopImmediatePropagation();
         heldSpace.current = true;

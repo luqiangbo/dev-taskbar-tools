@@ -1,7 +1,9 @@
 import { Alert, App, Button, Drawer, Empty, Input, Segmented, Select, Space, Table, Typography } from "antd";
 import { useState } from "react";
+import { usePageActive } from "./PageActivity";
 import {
   GLOSSARY_PRESETS,
+  MAX_GLOSSARY_CHARS,
   MAX_GLOSSARY_ENTRIES,
   glossaryDraftValidation,
   parseGlossaryLines,
@@ -16,7 +18,8 @@ interface Props {
 }
 
 export function CustomGlossaryEditor({ value, onSave }: Props) {
-  const { modal } = App.useApp();
+  const active = usePageActive();
+  const { modal, message } = App.useApp();
   const [open, setOpen] = useState(false);
   const [raw, setRaw] = useState("");
   const [initial, setInitial] = useState("");
@@ -28,7 +31,6 @@ export function CustomGlossaryEditor({ value, onSave }: Props) {
   const { parsed, charCount: count, message: validation } = glossaryDraftValidation(raw);
   const change = (text: string) => { setRaw(text); setError(""); };
   const lines = raw.split(/\r?\n/);
-  const append = (text: string) => change(raw + (raw && !raw.endsWith("\n") ? "\n" : "") + text);
   const rows = parsed.entries.map((entry, index) => ({ ...entry, line: parsed.lineNumbers[index] }))
     .filter(row => [row.source, row.target].some(text => text.toLowerCase().includes(query.trim().toLowerCase())));
   if (edit?.line === 0) rows.unshift(edit);
@@ -42,8 +44,15 @@ export function CustomGlossaryEditor({ value, onSave }: Props) {
     if (parsed.entries.some((item, i) => parsed.lineNumbers[i] !== edit.line && item.source.toLowerCase() === source.toLowerCase())) {
       setError("该原文已存在，请编辑已有词条。"); return;
     }
-    const text = serializeGlossaryEntries([{source, target}]);
-    if (edit.line) { lines[edit.line - 1] = text; change(lines.join("\n")); } else append(text);
+    const text = serializeGlossaryEntries([{ source, target }]);
+    const nextRaw = edit.line
+      ? lines.map((line, index) => (index === edit.line - 1 ? text : line)).join("\n")
+      : raw + (raw && !raw.endsWith("\n") ? "\n" : "") + text;
+    if (Array.from(nextRaw).length > MAX_GLOSSARY_CHARS) {
+      setError("术语表超过 4,000 字符，请精简后再保存。");
+      return;
+    }
+    change(nextRaw);
     setEdit(null);
   };
   const close = () => {
@@ -70,7 +79,7 @@ export function CustomGlossaryEditor({ value, onSave }: Props) {
         setMode("列表"); setOpen(true);
       }}>管理术语</Button>
     </Space>
-    <Drawer title="自定义术语表" open={open} onClose={close} size={640}
+    <Drawer title="自定义术语表" open={active && open} onClose={close} size={640}
       footer={<Space><Button disabled={saving} onClick={close}>关闭</Button>
         <Button type="primary" loading={saving} disabled={!!validation || !!edit || raw === initial} onClick={() => void save()}>保存术语</Button>
       </Space>}>
@@ -94,7 +103,16 @@ export function CustomGlossaryEditor({ value, onSave }: Props) {
                 const keys = new Set(parsed.entries.map(e => e.source.toLowerCase()));
                 const additions = preset?.entries.filter(e => !keys.has(e.source.toLowerCase())) ?? [];
                 if (parsed.entries.length + additions.length > MAX_GLOSSARY_ENTRIES) { setError("添加模板后超过 100 条"); return; }
-                if (additions.length) append(serializeGlossaryEntries(additions));
+                if (!additions.length) {
+                  void message.info("该模板中的术语已全部存在");
+                  return;
+                }
+                const nextRaw = raw + (raw && !raw.endsWith("\n") ? "\n" : "") + serializeGlossaryEntries(additions);
+                if (Array.from(nextRaw).length > MAX_GLOSSARY_CHARS) {
+                  setError("添加模板后超过 4,000 字符");
+                  return;
+                }
+                change(nextRaw);
               }} />
           </Space>
           <Table size="small" rowKey="line" pagination={false} dataSource={rows} locale={{emptyText:
@@ -112,7 +130,7 @@ export function CustomGlossaryEditor({ value, onSave }: Props) {
                 <Button size="small" type="link" onClick={() => {setEdit(null); setError("");}}>取消</Button>
               </Space> : <Space size={0}>
                 <Button size="small" type="link" disabled={!!edit || saving || !!validation} onClick={() => setEdit(row)}>编辑</Button>
-                <Button size="small" type="link" danger disabled={!!edit || saving || !!validation}
+                <Button size="small" type="link" danger disabled={!!edit || saving}
                   onClick={() => {lines.splice(row.line - 1, 1); change(lines.join("\n"));}}>删除</Button>
               </Space> },
             ]} />

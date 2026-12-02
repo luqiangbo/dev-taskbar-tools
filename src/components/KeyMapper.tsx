@@ -270,7 +270,6 @@ export default function KeyMapper() {
         } catch (error) {
           notification.error({ message: "系统映射清理失败", description: errorMessage(error) });
           await loader.load();
-          throw error;
         } finally {
           endWrite();
         }
@@ -301,7 +300,6 @@ export default function KeyMapper() {
         } catch (error) {
           notification.error({ message: "写入注册表失败", description: errorMessage(error) });
           await loader.load();
-          throw error;
         } finally {
           endWrite();
         }
@@ -525,7 +523,7 @@ export default function KeyMapper() {
           message="映射状态异常"
           description={statusError ?? mapStatus?.error}
           action={
-            <Button loading={saving} onClick={() => void refreshStatus()}>
+            <Button loading={refreshingStatus} disabled={saving} onClick={() => void refreshStatus()}>
               刷新状态
             </Button>
           }
@@ -704,6 +702,7 @@ export default function KeyMapper() {
         cancelButtonProps={{ disabled: saving }}
         closable={!saving}
         maskClosable={!saving}
+        keyboard={!saving}
         okText="保存规则"
         cancelText="取消"
       >

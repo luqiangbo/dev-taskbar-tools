@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Button, Select, Tooltip } from "antd";
 import { MinusOutlined, PlusOutlined } from "@ant-design/icons";
 import {
@@ -22,10 +23,12 @@ export default function ShortcutSelect({
   "aria-label": ariaLabel = "快捷键",
 }: ShortcutSelectProps) {
   const parsed = parseShortcut(value);
-  const modifiers = parsed?.modifiers ?? ["Control"];
+  const [draftModifiers, setDraftModifiers] = useState<string[]>(["Control"]);
+  const modifiers = parsed?.modifiers ?? draftModifiers;
   const key = parsed?.key;
 
   const update = (nextModifiers: string[], nextKey = key) => {
+    setDraftModifiers(nextModifiers);
     if (!nextKey) return;
     const shortcut = serializeShortcut({ modifiers: nextModifiers, key: nextKey });
     if (shortcut) onChange?.(shortcut);

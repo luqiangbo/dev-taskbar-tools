@@ -62,7 +62,9 @@ export default function CaptureExperienceSettings({
                     min={1}
                     max={9999}
                     value={settings.number_start}
-                    onChange={(value) => patch({ number_start: value ?? 1 })}
+                    onChange={(value) => {
+                      if (value !== null) patch({ number_start: value });
+                    }}
                   />
                 </label>
                 <label className={styles.settingsField}>
@@ -113,7 +115,9 @@ export default function CaptureExperienceSettings({
             min={0}
             max={100}
             value={settings.pin_history_limit}
-            onChange={(v) => patch({ pin_history_limit: v ?? 20 })}
+            onChange={(v) => {
+              if (v !== null) patch({ pin_history_limit: v });
+            }}
           />
         </label>
         <label className={styles.settingsField}>
@@ -122,7 +126,9 @@ export default function CaptureExperienceSettings({
             min={4}
             max={24}
             value={settings.zoom}
-            onChange={(v) => patch({ zoom: v ?? 8 })}
+            onChange={(v) => {
+              if (v !== null) patch({ zoom: v });
+            }}
           />
         </label>
         <label className={styles.settingsField}>
@@ -131,9 +137,9 @@ export default function CaptureExperienceSettings({
             min={0}
             max={100}
             value={settings.region_limit}
-            onChange={(v) =>
-              patch({ region_limit: v ?? 10, regions: settings.regions.slice(0, v ?? 10) })
-            }
+            onChange={(v) => {
+              if (v !== null) patch({ region_limit: v, regions: settings.regions.slice(0, v) });
+            }}
           />
         </label>
       </div>
@@ -145,7 +151,9 @@ export default function CaptureExperienceSettings({
             max={200}
             suffix="px"
             value={settings.radius}
-            onChange={(v) => patch({ radius: v ?? 0 })}
+            onChange={(v) => {
+              if (v !== null) patch({ radius: v });
+            }}
           />
         </label>
         <label className={styles.settingsField}>
@@ -155,7 +163,9 @@ export default function CaptureExperienceSettings({
             max={32}
             suffix="px"
             value={settings.border}
-            onChange={(v) => patch({ border: v ?? 0 })}
+            onChange={(v) => {
+              if (v !== null) patch({ border: v });
+            }}
           />
         </label>
         <label className={styles.settingsField}>
@@ -165,7 +175,9 @@ export default function CaptureExperienceSettings({
             max={64}
             suffix="px"
             value={settings.shadow}
-            onChange={(v) => patch({ shadow: v ?? 0 })}
+            onChange={(v) => {
+              if (v !== null) patch({ shadow: v });
+            }}
           />
         </label>
       </div>

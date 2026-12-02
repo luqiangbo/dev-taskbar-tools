@@ -1577,6 +1577,7 @@ function ScreenshotOverlay(): React.JSX.Element {
     [paintBackground, setSelection],
   );
 
+  const translationVisibleRef = useRef(false);
   const selectionDrag = useSelectionDrag({
     enabled: phase === "editing" && shotReady && !busy && editorStatus !== "loading",
     blocked:
@@ -1584,6 +1585,7 @@ function ScreenshotOverlay(): React.JSX.Element {
       Boolean(textEditor) ||
       Boolean(arrowLabelEditor) ||
       Boolean(excalidrawEditorRef.current?.isEditingText()),
+    spaceBlocked: () => tool === "picker" || translationVisibleRef.current,
     generation: captureGenerationRef.current,
     selection,
     createBaseline: createRecropBaseline,
@@ -1636,6 +1638,7 @@ function ScreenshotOverlay(): React.JSX.Element {
     shotBaseRef.current,
     recognizeSelection,
   );
+  translationVisibleRef.current = translation.visible;
   const hoveredTranslationPairRef = useRef<{ original: string; translated: string } | null>(null);
   if (!translation.showingTranslated) hoveredTranslationPairRef.current = null;
   translationCanvasRef.current = translationExportBackground(
@@ -4961,7 +4964,7 @@ function ScreenshotOverlay(): React.JSX.Element {
             actionsDisabled={actionsLocked}
             busy={busy}
             confirmDisabled={actionsLocked}
-            qrDisabled={!selection || !shotReady || qrPending}
+            qrDisabled={!selection || !shotReady || qrPending || ocrRunning}
             qrActive={qrResult !== null}
             onTranslate={() => {
               const action = resolveToolbarModeAction(

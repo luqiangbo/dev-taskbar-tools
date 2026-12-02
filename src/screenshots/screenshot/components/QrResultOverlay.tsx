@@ -22,6 +22,7 @@ export function QrResultOverlay({
   pending,
   error,
   onClose,
+  onRetry,
   copy,
 }: QrResultOverlayProps) {
   const revision = useRef(0);
@@ -72,6 +73,22 @@ export function QrResultOverlay({
               {pending && <Spin size="small" />}
               {stateText}
             </span>
+            {error && !pending && (
+              <Button size="small" onClick={onRetry}>
+                重试
+              </Button>
+            )}
+            <Button
+              size="small"
+              type="text"
+              aria-label="关闭二维码提示"
+              onClick={() => {
+                revision.current++;
+                onClose();
+              }}
+            >
+              关闭
+            </Button>
           </CaptureNotice>
         ) : (
           result.codes.map((code, index) => {

@@ -33,6 +33,10 @@ const publishedVersions = releases
   .filter((release) => !release.draft && !release.prerelease && parseReleaseTag(release.tag_name))
   .map((release) => release.tag_name);
 let release = reusableRelease(releases, sha);
+if (!release && mode === "publish" && /^[1-9]\d*$/.test(process.env.RELEASE_ID ?? "")) {
+  const allocated = await api(`releases/${process.env.RELEASE_ID}`);
+  release = reusableRelease([allocated], sha);
+}
 const state = candidateState(main.object.sha, sha, release);
 if (mode === "check") {
   await output({ build: state === "ready" });

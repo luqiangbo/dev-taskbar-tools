@@ -95,6 +95,9 @@ export default function KeyVisualizerSettings() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [errorKind, setErrorKind] = useState<"save" | "locate" | "status" | "validation" | null>(
+    null,
+  );
   const values = Form.useWatch([], form);
   const draftProtected = useRef(false);
   draftProtected.current =
@@ -124,18 +127,24 @@ export default function KeyVisualizerSettings() {
       if (!latest) return;
       form.setFieldsValue(config);
       setError(null);
+      setErrorKind(null);
       if (!activeRef.current) return;
       const request = ++statusRefreshRevision.current;
       try {
         const nextStatus = await keyVisualizerApi.status();
         if (request === statusRefreshRevision.current) setStatus(nextStatus);
       } catch (reason) {
-        if (request === statusRefreshRevision.current)
+        if (request === statusRefreshRevision.current) {
           setError(`设置已保存，但刷新运行状态失败：${errorMessage(reason)}`);
+          setErrorKind("status");
+        }
       }
     },
     onError: (reason, { latest }) => {
-      if (latest) setError(errorMessage(reason));
+      if (latest) {
+        setError(errorMessage(reason));
+        setErrorKind("save");
+      }
     },
     onDetachedError: (reason) =>
       notification.error({
@@ -238,16 +247,19 @@ export default function KeyVisualizerSettings() {
     (next: KeyVisualizerConfig) => {
       invalidateSave();
       setError(null);
+      setErrorKind(null);
       form.setFields([{ name: "enabled", errors: [] }]);
       if (next.enabled && !hasVisibleContent(next)) {
         setSaving(false);
         form.setFields([{ name: "enabled", errors: ["启用时至少选择一种展示内容"] }]);
         setError("启用按键展示时至少选择一种展示内容");
+        setErrorKind("validation");
         return;
       }
       if (!hasValidStyle(next)) {
         setSaving(false);
         setError("请填写有效的字号、缩放和透明度后再自动保存");
+        setErrorKind("validation");
         return;
       }
       queueSave(next);
@@ -278,11 +290,13 @@ export default function KeyVisualizerSettings() {
   const retry = async () => {
     setSaving(true);
     setError(null);
+    setErrorKind(null);
     try {
       setStatus(await keyVisualizerApi.retry());
       notification.success({ message: "按键展示已重新启动" });
     } catch (reason) {
       setError(errorMessage(reason));
+      setErrorKind("status");
     } finally {
       setSaving(false);
     }
@@ -290,15 +304,18 @@ export default function KeyVisualizerSettings() {
 
   const locate = async () => {
     setError(null);
+    setErrorKind(null);
     try {
       await keyVisualizerApi.locate();
     } catch (reason) {
       setError(errorMessage(reason));
+      setErrorKind("locate");
     }
   };
 
   const display = statusDisplay(status, saved.enabled);
   const visibleError = error ?? status?.error ?? null;
+  const canRetryVisibleError = errorKind !== "validation";
 
   return (
     <div className={styles.page}>
@@ -309,14 +326,18 @@ export default function KeyVisualizerSettings() {
           message="操作未完成"
           description={visibleError}
           action={
-            <Button
-              disabled={saving}
-              onClick={() =>
-                status?.error ? void retry() : scheduleSave(form.getFieldsValue(true))
-              }
-            >
-              重试
-            </Button>
+            canRetryVisibleError ? (
+              <Button
+                disabled={saving}
+                onClick={() => {
+                  if (errorKind === "locate") void locate();
+                  else if (errorKind === "status" || (!error && status?.error)) void retry();
+                  else scheduleSave(form.getFieldsValue(true));
+                }}
+              >
+                重试
+              </Button>
+            ) : undefined
           }
         />
       )}

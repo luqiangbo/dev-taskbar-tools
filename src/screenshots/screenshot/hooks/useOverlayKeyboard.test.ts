@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { consumeEscapeForArrow, overlayKeyAction } from "./useOverlayKeyboard";
+import {
+  consumeEscapeForArrow,
+  consumeEscapeForTransientPanel,
+  overlayKeyAction,
+} from "./useOverlayKeyboard";
 const options: Parameters<typeof overlayKeyAction>[1] = {
   blocked: false,
   tool: "arrow",
@@ -137,6 +141,32 @@ describe("截图宿主快捷键", () => {
       stopImmediatePropagation: vi.fn(),
     };
     expect(consumeEscapeForArrow(secondEscape, cancelArrow)).toBe(false);
+    expect(secondEscape.preventDefault).not.toHaveBeenCalled();
+    expect(overlayKeyAction(event("Escape"), options)).toBe("cancel");
+  });
+
+  it("二维码或 OCR 临时面板打开时 Esc 优先关闭面板，再按 Esc 才退出截图", () => {
+    let panelOpen = true;
+    const dismissTransientPanel = vi.fn(() => {
+      if (!panelOpen) return false;
+      panelOpen = false;
+      return true;
+    });
+    const firstEscape = {
+      key: "Escape",
+      preventDefault: vi.fn(),
+      stopImmediatePropagation: vi.fn(),
+    };
+    expect(consumeEscapeForTransientPanel(firstEscape, dismissTransientPanel)).toBe(true);
+    expect(firstEscape.preventDefault).toHaveBeenCalledOnce();
+    expect(firstEscape.stopImmediatePropagation).toHaveBeenCalledOnce();
+
+    const secondEscape = {
+      key: "Escape",
+      preventDefault: vi.fn(),
+      stopImmediatePropagation: vi.fn(),
+    };
+    expect(consumeEscapeForTransientPanel(secondEscape, dismissTransientPanel)).toBe(false);
     expect(secondEscape.preventDefault).not.toHaveBeenCalled();
     expect(overlayKeyAction(event("Escape"), options)).toBe("cancel");
   });

@@ -231,6 +231,7 @@ function ScreenshotSettings({
       const result = await resetShortcutConfig(saved, screenshotSettingsApi.resetShortcuts);
       setSaved(result.config);
       form.setFieldsValue(result.config);
+      form.setFields(shortcutFields.map(([name]) => ({ name, errors: [] })));
       await refreshStatuses();
       if (result.error) throw result.error;
       notification.success({ message: "已恢复默认截图快捷键" });
@@ -279,7 +280,9 @@ function ScreenshotSettings({
       form={form}
       layout="vertical"
       className={styles.settingsForm}
-      onValuesChange={(changed, next) => scheduleSave(next, "filename_prefix" in changed ? 400 : 0)}
+      onValuesChange={(changed, next) =>
+        scheduleSave(next, "filename_prefix" in changed || "experience" in changed ? 400 : 0)
+      }
     >
       <Card className={styles.surfaceCard} title="触发与快捷键">
         <div className={styles.settingsGroup}>

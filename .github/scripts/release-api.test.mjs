@@ -65,11 +65,11 @@ test("资源校验拒绝错误发布、重复安装包、错误 API 地址和未
 
 const sha = "a".repeat(40);
 let sequence = 0;
-async function simulate(mode, handler) {
+async function simulate(mode, handler, extraEnv = {}) {
   const folder = await mkdtemp(join(tmpdir(), "dockmapper-release-test-"));
   const savedEnv = { ...process.env }, savedArgs = process.argv, savedFetch = globalThis.fetch, savedCwd = process.cwd();
   const calls = [];
-  Object.assign(process.env, { GITHUB_REPOSITORY: "owner/repo", GITHUB_SHA: sha, GH_TOKEN: "test", GITHUB_OUTPUT: join(folder, "output") });
+  Object.assign(process.env, { GITHUB_REPOSITORY: "owner/repo", GITHUB_SHA: sha, GH_TOKEN: "test", GITHUB_OUTPUT: join(folder, "output"), ...extraEnv });
   process.argv = ["node", "release.mjs", mode];
   process.chdir(folder);
   globalThis.fetch = async (url, options) => {
@@ -223,4 +223,25 @@ test("四位年份历史正式版阻止旧日期提交创建倒退版本", async
     throw new Error(`Unexpected API: ${path}`);
   }), /regress the published version/);
   assert.deepEqual(writes, []);
+});
+
+test("releases 列表遗漏新草稿时 publish 按 RELEASE_ID 回查并校验来源标记", async () => {
+  const draft = { id: 99, tag_name: "v2026.1203.1", body: sourceMarker(sha), draft: true };
+  // main 已前进到新提交时仍能识别草稿并保留为草稿，不会误报 No allocated release
+  const result = await simulate("publish", (path) => {
+    if (path === "git/ref/heads/main") return { object: { sha: "b".repeat(40) } };
+    if (path === "releases") return [];
+    if (path === "releases/99") return draft;
+    throw new Error(`Unexpected API: ${path}`);
+  }, { RELEASE_ID: "99" });
+  assert.match(result.output, /published=false/);
+  assert.ok(result.calls.some((call) => call.path === "releases/99"));
+
+  // RELEASE_ID 指向其他提交的草稿时拒绝发布
+  await assert.rejects(simulate("publish", (path) => {
+    if (path === "git/ref/heads/main") return { object: { sha } };
+    if (path === "releases") return [];
+    if (path === "releases/99") return { ...draft, body: sourceMarker("c".repeat(40)) };
+    throw new Error(`Unexpected API: ${path}`);
+  }, { RELEASE_ID: "99" }), /No allocated release for source commit/);
 });

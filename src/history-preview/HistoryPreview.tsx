@@ -339,7 +339,11 @@ export default function HistoryPreview() {
             image &&
             setView((previous) =>
               previous.mode === "fit"
-                ? { ...initialView, mode: "manual" }
+                ? {
+                    ...initialView,
+                    scale: Math.abs(previous.scale - 1) < 0.01 ? 2 : 1,
+                    mode: "manual",
+                  }
                 : fitView(stageSize, image.size),
             )
           }

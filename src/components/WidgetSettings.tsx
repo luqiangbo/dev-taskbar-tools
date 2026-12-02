@@ -227,12 +227,18 @@ export default function WidgetSettings() {
       : dirty
         ? "等待自动保存…"
         : "已自动保存";
+  const trimmedPresetName = presetName.trim();
+  const matchedPreset = trimmedPresetName
+    ? config.presets.find(
+        (preset) => preset.name.toLocaleLowerCase() === trimmedPresetName.toLocaleLowerCase(),
+      )
+    : undefined;
   const currentPreset = config.presets.find((preset) => preset.name === selectedPreset);
   const savePreset = () => {
     const next = saveCurrentWidgetPreset(config, presetName);
     if (next === config) return;
     scheduleSave(next);
-    setSelectedPreset(presetName.trim());
+    setSelectedPreset(matchedPreset?.name ?? trimmedPresetName);
   };
 
   return (
@@ -400,23 +406,19 @@ export default function WidgetSettings() {
                 <Col>
                   <Popconfirm
                     title="覆盖同名布局预设？"
-                    disabled={!config.presets.some((preset) => preset.name === presetName.trim())}
+                    disabled={!matchedPreset}
                     onConfirm={savePreset}
                   >
                     <Button
                       disabled={
-                        !presetName.trim() ||
-                        (config.presets.length >= 8 &&
-                          !config.presets.some((preset) => preset.name === presetName.trim()))
+                        !trimmedPresetName ||
+                        (config.presets.length >= 8 && !matchedPreset)
                       }
                       onClick={() => {
-                        if (!config.presets.some((preset) => preset.name === presetName.trim()))
-                          savePreset();
+                        if (!matchedPreset) savePreset();
                       }}
                     >
-                      {config.presets.some((preset) => preset.name === presetName.trim())
-                        ? "更新预设"
-                        : "保存当前布局"}
+                      {matchedPreset ? "更新预设" : "保存当前布局"}
                     </Button>
                   </Popconfirm>
                 </Col>

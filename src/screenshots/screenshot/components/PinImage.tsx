@@ -209,6 +209,7 @@ export default function PinImage(): React.JSX.Element {
     };
   }, [pinId]);
   const ocrLayer = usePinOcr(pinId, imageUrl);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
 
   const pinDragging = usePinDragging(optionsReady && !options.locked && !actionPending, (error) => {
     retryOperation.current = null;
@@ -229,6 +230,30 @@ export default function PinImage(): React.JSX.Element {
     setSavingOptions(true);
     writer.write(next);
   };
+
+  const wheelStateRef = useRef({ optionsReady, options, updateOptions, scaleAtPointer });
+  wheelStateRef.current = { optionsReady, options, updateOptions, scaleAtPointer };
+  useEffect(() => {
+    const node = wrapRef.current;
+    if (!node) return;
+    const handleWheel = (event: WheelEvent) => {
+      const { optionsReady: ready, options: current, updateOptions: save, scaleAtPointer: zoom } =
+        wheelStateRef.current;
+      if (event.ctrlKey) {
+        event.preventDefault();
+        if (!ready) return;
+        const currentPercent = Math.round(current.opacity * 100);
+        const nextPercent = Math.max(20, Math.min(100, currentPercent + (event.deltaY < 0 ? 5 : -5)));
+        if (nextPercent !== currentPercent) {
+          save({ ...current, opacity: nextPercent / 100 });
+        }
+      } else {
+        zoom(event);
+      }
+    };
+    node.addEventListener("wheel", handleWheel, { passive: false });
+    return () => node.removeEventListener("wheel", handleWheel);
+  }, []);
 
   const runPinCommand = async (command: PinActionCommand | "restore_closed_pin"): Promise<void> => {
     if (actionBusy.current) return;
@@ -370,22 +395,10 @@ export default function PinImage(): React.JSX.Element {
       )}
     >
       <div
+        ref={wrapRef}
         className={`pin-wrap${loadError ? " pin-wrap-error" : ""}`}
         onPointerDown={startDragging}
         onPointerMove={pinDragging.move}
-        onWheel={(event) => {
-          if (event.ctrlKey) {
-            event.preventDefault();
-            if (optionsReady)
-              updateOptions({
-                ...options,
-                opacity: Math.max(
-                  0.2,
-                  Math.min(1, options.opacity + (event.deltaY < 0 ? 0.05 : -0.05)),
-                ),
-              });
-          } else scaleAtPointer(event);
-        }}
         onAuxClick={(event) => {
           if (event.button === 1 && optionsReady && !options.locked && !actionPending) {
             event.preventDefault();

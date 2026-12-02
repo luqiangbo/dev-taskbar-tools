@@ -192,6 +192,8 @@ jobs:
       - name: Publish latest verified candidate
         id: publish
         if: steps.latest.outputs.build == 'true'
+        env:
+          RELEASE_ID: ${{ steps.prepare.outputs.release_id }}
         run: node .github/scripts/release.mjs publish
 
   submit-winget:

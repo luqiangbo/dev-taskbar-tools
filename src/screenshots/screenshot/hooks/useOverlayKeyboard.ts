@@ -47,6 +47,16 @@ export function consumeEscapeForArrow(
   return true;
 }
 
+export function consumeEscapeForTransientPanel(
+  event: Pick<KeyboardEvent, "key" | "preventDefault" | "stopImmediatePropagation">,
+  dismissTransientPanel?: () => boolean,
+): boolean {
+  if (event.key !== "Escape" || !dismissTransientPanel?.()) return false;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  return true;
+}
+
 export function overlayKeyAction(
   event: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "shiftKey" | "altKey" | "isComposing">,
   options: Options,
@@ -152,6 +162,7 @@ export function useOverlayKeyboard(options: Options): void {
     const onKeyDown = (event: KeyboardEvent): void => {
       if (composing || event.isComposing || event.keyCode === 229) return;
       if (consumeEscapeForArrow(event, options.cancelArrow)) return;
+      if (consumeEscapeForTransientPanel(event, options.dismissTransientPanel)) return;
       const target = event.target;
       if (
         event.key === "Enter" &&

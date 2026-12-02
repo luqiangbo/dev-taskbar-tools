@@ -154,6 +154,13 @@ export function usePinOcr(pinId: string, imageUrl: string) {
   useEffect(() => {
     let disposed = false,
       timer = 0;
+    const showFeedback = (message: string) => {
+      setFeedback(message);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        if (!disposed) setFeedback("");
+      }, 1800);
+    };
     const key = (event: KeyboardEvent) => {
       if (
         !event.shiftKey ||
@@ -172,26 +179,22 @@ export function usePinOcr(pinId: string, imageUrl: string) {
       event.preventDefault();
       const state = current.current;
       if (state.pending) {
-        setFeedback("识别中…");
+        showFeedback("识别中…");
         return;
       }
       const text = state.result?.text;
       if (!text?.trim()) {
-        setFeedback(state.error ? "识别失败，请重试" : "未识别到文字");
+        showFeedback(state.error ? "识别失败，请重试" : "未识别到文字");
         return;
       }
       void invokeCommand("copy_text", { value: text })
         .then((copied) => {
           if (!copied) throw new Error("剪贴板未接受文字");
-          if (!disposed && current.current === state) setFeedback("已复制");
+          if (!disposed && current.current === state) showFeedback("已复制");
         })
         .catch((error) => {
-          if (!disposed && current.current === state) setFeedback(`复制失败：${String(error)}`);
+          if (!disposed && current.current === state) showFeedback(`复制失败：${String(error)}`);
         });
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => {
-        if (!disposed) setFeedback("");
-      }, 1800);
     };
     window.addEventListener("keydown", key);
     return () => {
@@ -205,10 +208,7 @@ export function usePinOcr(pinId: string, imageUrl: string) {
       {state.result?.blocks.map((block, index) => (
         <PinOcrText key={index} block={block} width={state.width} height={state.height} />
       ))}
-      {(state.pending ||
-        state.error ||
-        feedback ||
-        (state.result && !state.result.text.trim())) && (
+      {(state.pending || state.error || feedback) && (
         <CaptureNotice progress={state.pending} error={!!state.error}>
           {state.pending ? (
             <>
@@ -216,7 +216,7 @@ export function usePinOcr(pinId: string, imageUrl: string) {
               识别中…
             </>
           ) : (
-            feedback || (state.error ? `识别失败：${state.error}` : "未识别到文字")
+            feedback || `识别失败：${state.error}`
           )}
         </CaptureNotice>
       )}

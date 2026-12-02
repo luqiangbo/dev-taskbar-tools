@@ -473,7 +473,14 @@ export default function App() {
                     aria-label="打开 GitHub"
                     icon={<GithubOutlined />}
                     type="text"
-                    onClick={() => void openUrl(REPOSITORY_URL)}
+                    onClick={() =>
+                      void openUrl(REPOSITORY_URL).catch((error) =>
+                        notification.error({
+                          message: "打开 GitHub 失败",
+                          description: String(error),
+                        }),
+                      )
+                    }
                   />
                 </Tooltip>
                 <Tooltip title={resolved === "dark" ? "切换浅色" : "切换深色"}>

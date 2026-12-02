@@ -277,11 +277,12 @@ function ScreenshotHistory() {
   useEffect(saveView, [saveView]);
 
   useEffect(() => {
+    if (!active) return;
     const error = window.sessionStorage.getItem("dockmapper.history-write-error");
     if (!error) return;
     window.sessionStorage.removeItem("dockmapper.history-write-error");
     setWriteError(error);
-  }, []);
+  }, [active]);
 
   const refresh = useCallback(async () => {
     if (!activeRef.current) return;
@@ -662,7 +663,7 @@ function ScreenshotHistory() {
         ))
       )}
       <Modal
-        open={recognition !== null}
+        open={active && recognition !== null}
         title={recognition?.kind === "qr" ? "二维码识别结果" : "文字识别结果 (OCR)"}
         onCancel={() => {
           recognitionRevision.current += 1;
@@ -671,7 +672,14 @@ function ScreenshotHistory() {
         footer={
           recognition && !recognition.loading && recognition.text ? (
             <Space>
-              <Button onClick={() => setRecognition(null)}>关闭</Button>
+              <Button
+                onClick={() => {
+                  recognitionRevision.current += 1;
+                  setRecognition(null);
+                }}
+              >
+                关闭
+              </Button>
               <Button
                 type="primary"
                 icon={<CopyOutlined />}
@@ -681,7 +689,14 @@ function ScreenshotHistory() {
               </Button>
             </Space>
           ) : (
-            <Button onClick={() => setRecognition(null)}>关闭</Button>
+            <Button
+              onClick={() => {
+                recognitionRevision.current += 1;
+                setRecognition(null);
+              }}
+            >
+              关闭
+            </Button>
           )
         }
       >

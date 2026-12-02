@@ -43,7 +43,7 @@ export function usePinZoomController(
   pinId: string,
   enabled = true,
 ): {
-  onWheel: (event: ReactWheelEvent<HTMLDivElement>) => void;
+  onWheel: (event: WheelEvent | ReactWheelEvent<HTMLDivElement>) => void;
   zoomError: string;
   reset: () => void;
 } {
@@ -145,7 +145,7 @@ export function usePinZoomController(
   }, [enabled]);
 
   const onWheel = useCallback(
-    (event: ReactWheelEvent<HTMLDivElement>) => {
+    (event: WheelEvent | ReactWheelEvent<HTMLDivElement>) => {
       if (!enabled) return;
       event.preventDefault();
       const current = geometry.current;
@@ -153,7 +153,9 @@ export function usePinZoomController(
         reportError("窗口位置尚未就绪，请稍后重试");
         return;
       }
-      const bounds = event.currentTarget.getBoundingClientRect();
+      const target = event.currentTarget as HTMLElement | null;
+      if (!target) return;
+      const bounds = target.getBoundingClientRect();
       const ratioX = Math.min(
         1,
         Math.max(0, (event.clientX - bounds.left) / Math.max(1, bounds.width)),
