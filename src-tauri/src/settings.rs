@@ -15,6 +15,7 @@ fn reset_config(previous: &config::AppConfig) -> Result<config::AppConfig, Strin
     next.defaults_build_id = previous.defaults_build_id.clone();
     next.scancode_map_backup = previous.scancode_map_backup.clone();
     next.applied_scancode_map = previous.applied_scancode_map.clone();
+    next.scancode_write_boot = previous.scancode_write_boot;
     Ok(next)
 }
 

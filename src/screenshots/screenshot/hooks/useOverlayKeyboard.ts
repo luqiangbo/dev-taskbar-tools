@@ -15,6 +15,7 @@ interface Options {
   dismissTransientPanel?: () => boolean;
   copyPickerHex: () => void;
   exitPicker: () => void;
+  cancelArrow?: () => boolean;
   clearSelection: () => void;
   returnToSelect: () => void;
   deleteSelection: () => void;
@@ -34,6 +35,16 @@ interface Options {
   canPeekOriginal?: boolean;
   onPeekOriginalChange?: (peeking: boolean) => void;
   changeTool?: (tool: string) => void;
+}
+
+export function consumeEscapeForArrow(
+  event: Pick<KeyboardEvent, "key" | "preventDefault" | "stopImmediatePropagation">,
+  cancelArrow?: () => boolean,
+): boolean {
+  if (event.key !== "Escape" || !cancelArrow?.()) return false;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  return true;
 }
 
 export function overlayKeyAction(
@@ -140,6 +151,7 @@ export function useOverlayKeyboard(options: Options): void {
     };
     const onKeyDown = (event: KeyboardEvent): void => {
       if (composing || event.isComposing || event.keyCode === 229) return;
+      if (consumeEscapeForArrow(event, options.cancelArrow)) return;
       const target = event.target;
       if (
         event.key === "Enter" &&

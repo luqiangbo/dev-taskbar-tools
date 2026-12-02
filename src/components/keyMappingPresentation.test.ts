@@ -99,6 +99,8 @@ describe("简洁的按键选择", () => {
       legacy: { present: false, value: null, rules: [], parse_error: null, waiting_restart: false },
       registry_applied: false,
       pending_restart: false,
+      pending_write: false,
+      draft_value: "",
     };
     expect(legacyNeedsAttention(clean, null)).toBe(false);
     for (const change of [

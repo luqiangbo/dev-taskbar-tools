@@ -330,7 +330,6 @@ export default function WidgetSettings() {
             />
             <WidgetMetricList
               metrics={config.metrics}
-              batteryAvailable={status?.battery !== null}
               onChange={(metrics) =>
                 scheduleSave({
                   ...config,
@@ -341,9 +340,6 @@ export default function WidgetSettings() {
                 })
               }
             />
-            {freshness === "live" && status?.battery === null && (
-              <Tag color="default">当前设备未检测到电池</Tag>
-            )}
             <Row gutter={[screens.lg ? 12 : 8, 8]}>
               <Col xs={24} md={12}>
                 <div className={styles.widgetOptionCard}>

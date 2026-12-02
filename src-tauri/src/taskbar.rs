@@ -54,6 +54,9 @@ unsafe fn find_taskbar_hwnd() -> Option<HWND> {
         .ok()
         .filter(|h| !h.0.is_null())
 }
+pub fn host_visible() -> bool {
+    unsafe { find_taskbar_hwnd().is_some_and(|host| IsWindowVisible(host).as_bool()) }
+}
 unsafe fn bounds(hwnd: HWND) -> Option<[i32; 4]> {
     let mut r = RECT::default();
     GetWindowRect(hwnd, &mut r).ok()?;
@@ -183,7 +186,7 @@ pub fn refresh_on_main_thread(
         .as_ref()
         .and_then(|w| w.hwnd().ok())
         .filter(|h| !h.0.is_null());
-    let host = unsafe { find_taskbar_hwnd() };
+    let host = unsafe { find_taskbar_hwnd().filter(|host| IsWindowVisible(*host).as_bool()) };
     let taskbar = host.and_then(|h| unsafe { bounds(h) });
     let scale = window
         .as_ref()

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { overlayKeyAction } from "./useOverlayKeyboard";
+import { consumeEscapeForArrow, overlayKeyAction } from "./useOverlayKeyboard";
 const options: Parameters<typeof overlayKeyAction>[1] = {
   blocked: false,
   tool: "arrow",
@@ -113,5 +113,31 @@ describe("截图宿主快捷键", () => {
     );
     expect(overlayKeyAction(event("c", true), withAll)).toBe("confirm");
     expect(overlayKeyAction({ ...event("c", true), shiftKey: true }, options)).toBe("confirm");
+  });
+
+  it("绘制箭头期间 Esc 优先取消手势并阻止传播，取消后再次 Esc 沿用退出逻辑", () => {
+    let activeArrow = true;
+    const cancelArrow = vi.fn(() => {
+      if (!activeArrow) return false;
+      activeArrow = false;
+      return true;
+    });
+    const firstEscape = {
+      key: "Escape",
+      preventDefault: vi.fn(),
+      stopImmediatePropagation: vi.fn(),
+    };
+    expect(consumeEscapeForArrow(firstEscape, cancelArrow)).toBe(true);
+    expect(firstEscape.preventDefault).toHaveBeenCalledOnce();
+    expect(firstEscape.stopImmediatePropagation).toHaveBeenCalledOnce();
+
+    const secondEscape = {
+      key: "Escape",
+      preventDefault: vi.fn(),
+      stopImmediatePropagation: vi.fn(),
+    };
+    expect(consumeEscapeForArrow(secondEscape, cancelArrow)).toBe(false);
+    expect(secondEscape.preventDefault).not.toHaveBeenCalled();
+    expect(overlayKeyAction(event("Escape"), options)).toBe("cancel");
   });
 });

@@ -38,13 +38,15 @@ export interface LegacyMappingPreview {
   waiting_restart: boolean;
 }
 export interface KeyMappingStatus {
-  state: "no_rules" | "running" | "paused" | "legacy_blocked" | "restart_required" | "error";
+  state: "no_rules" | "running" | "paused" | "pending_write" | "legacy_blocked" | "restart_required" | "error";
   enabled: boolean;
   rule_count: number;
   error: string | null;
   legacy: LegacyMappingPreview | null;
   registry_applied: boolean;
   pending_restart: boolean;
+  pending_write: boolean;
+  draft_value: string;
 }
 
 export interface ScreenshotConfig {

@@ -79,6 +79,8 @@ pub struct AppConfig {
     pub scancode_map_backup: Option<String>,
     /// 遗留系统映射的历史标记，显式清理后清空；不参与运行时规则。
     pub applied_scancode_map: Option<String>,
+    #[serde(default)]
+    pub scancode_write_boot: Option<u64>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -724,6 +726,7 @@ impl Default for AppConfig {
             legacy_presentation_config: None,
             scancode_map_backup: None,
             applied_scancode_map: None,
+            scancode_write_boot: None,
         }
     }
 }

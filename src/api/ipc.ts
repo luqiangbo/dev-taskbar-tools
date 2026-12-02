@@ -68,16 +68,6 @@ interface CommandContract {
     result: string;
   };
   translate_text: { args: { request: import("./translation").TranslationRequest }; result: string };
-  schedule_screenshot: {
-    args: {
-      delayMs: number;
-      cancel: boolean;
-      physical?: boolean;
-      selection?: { x: number; y: number; width: number; height: number };
-      screenId?: number;
-    };
-    result: number | null;
-  };
   update_capture_preferences: {
     args: {
       experience?: import("../screenshots/screenshot/components/captureExperience").CaptureExperience;
@@ -112,7 +102,7 @@ interface CommandContract {
   get_key_mapping_status: { args: { forceRefresh?: boolean }; result: KeyMappingStatus };
   sync_key_mappings: { args: { mappings: KeyMapping[] }; result: void };
   set_key_mapping_enabled: { args: { enabled: boolean }; result: void };
-  apply_scancode_map: { args: { mappings: KeyMapping[] }; result: void };
+  apply_scancode_map: { args: { expectedValue: string | null; expectedDraft: string }; result: void };
   get_legacy_key_mappings: { args: undefined; result: LegacyMappingPreview };
   clear_legacy_key_mappings: { args: { expectedValue: string | null }; result: void };
   list_screenshot_history: { args: undefined; result: ScreenshotHistorySummary[] };

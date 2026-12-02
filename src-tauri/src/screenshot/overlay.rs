@@ -178,15 +178,6 @@ pub(super) fn handle_start_quick_ocr(app: &AppHandle) -> Result<u64, String> {
     handle_start_capture_with_mode(app, CaptureMode::QuickOcr, None, None, false)
 }
 
-pub(super) fn handle_start_capture_with_region(
-    app: &AppHandle,
-    selection: Option<Rect>,
-    screen_id: Option<u32>,
-    physical: bool,
-) -> Result<u64, String> {
-    handle_start_capture_with_mode(app, CaptureMode::Screenshot, selection, screen_id, physical)
-}
-
 fn handle_start_capture_with_mode(
     app: &AppHandle,
     mode: CaptureMode,

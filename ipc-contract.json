@@ -99,7 +99,6 @@
     "restore_closed_pin",
     "get_pin_restore_error",
     "query_capture_elements",
-    "update_capture_preferences",
-    "schedule_screenshot"
+    "update_capture_preferences"
   ]
 }

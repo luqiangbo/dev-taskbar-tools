@@ -40,10 +40,16 @@ export const GLOSSARY_PRESETS: ReadonlyArray<{
 export function parseGlossaryLines(raw: string): {
   entries: GlossaryEntry[];
   invalidLines: number[];
+  duplicateLines: number[];
+  lineNumbers: number[];
+  overflow: boolean;
 } {
   const entries: GlossaryEntry[] = [];
   const indexByKey = new Map<string, number>();
   const invalidLines: number[] = [];
+  const duplicateLines: number[] = [];
+  const lineNumbers: number[] = [];
+  let overflow = false;
 
   const lines = raw.split(/\r?\n/);
   lines.forEach((line, idx) => {
@@ -63,14 +69,50 @@ export function parseGlossaryLines(raw: string): {
     const key = source.toLowerCase();
     const existing = indexByKey.get(key);
     if (existing !== undefined) {
+      duplicateLines.push(idx + 1);
       entries[existing] = { source, target };
     } else if (entries.length < MAX_GLOSSARY_ENTRIES) {
       indexByKey.set(key, entries.length);
       entries.push({ source, target });
-    }
+      lineNumbers.push(idx + 1);
+    } else overflow = true;
   });
 
-  return { entries, invalidLines };
+  return { entries, invalidLines, duplicateLines, lineNumbers, overflow };
+}
+
+export const MAX_GLOSSARY_CHARS = 4000;
+
+export function glossaryDraftValidation(raw: string): {
+  parsed: ReturnType<typeof parseGlossaryLines>;
+  charCount: number;
+  message: string;
+} {
+  const parsed = parseGlossaryLines(raw);
+  const charCount = Array.from(raw).length;
+  const message = [
+    parsed.invalidLines.length ? `第 ${parsed.invalidLines.join("、")} 行格式有误` : "",
+    parsed.duplicateLines.length ? `第 ${parsed.duplicateLines.join("、")} 行原文重复` : "",
+    parsed.overflow ? `最多可保存 ${MAX_GLOSSARY_ENTRIES} 条术语` : "",
+    charCount > MAX_GLOSSARY_CHARS ? "术语表超过 4,000 字符" : "",
+  ]
+    .filter(Boolean)
+    .join("；");
+  return { parsed, charCount, message };
+}
+
+export async function saveGlossaryDraft(
+  raw: string,
+  onSave: (next: string) => Promise<void>,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { message } = glossaryDraftValidation(raw);
+  if (message) return { ok: false, error: message };
+  try {
+    await onSave(raw);
+    return { ok: true };
+  } catch (cause) {
+    return { ok: false, error: cause instanceof Error ? cause.message : String(cause) };
+  }
 }
 
 export function serializeGlossaryEntries(entries: readonly GlossaryEntry[]): string {

@@ -42,11 +42,12 @@ import { usePageActive, usePageModal, usePageRefresh } from "./PageActivity";
 const { Text } = Typography;
 const stateLabels = {
   no_rules: "无启用规则",
-  running: "运行中",
+  pending_write: "待写入系统注册表",
+  running: "系统映射已生效",
   paused: "已暂停",
-  legacy_blocked: "遗留系统映射阻塞",
-  restart_required: "等待 Windows 重启",
-  error: "运行失败",
+  legacy_blocked: "检测到外部系统映射",
+  restart_required: "已写入，待重启",
+  error: "状态读取失败",
 } as const;
 
 export default function KeyMapper() {
@@ -247,7 +248,7 @@ export default function KeyMapper() {
       setAddVisible(false);
       setEditingId(null);
       addForm.resetFields();
-      notification.success({ message: editingId ? "映射规则已更新" : "映射规则已添加" });
+      notification.success({ message: editingId ? "映射草稿已更新" : "映射草稿已添加" });
     }
   };
   const clearLegacy = () => {
@@ -256,7 +257,7 @@ export default function KeyMapper() {
     modal.confirm({
       title: "清空系统映射并重置旧规则？",
       content:
-        "将先备份，再请求管理员权限，清空整个 Windows Scancode Map（包括其他工具写入的映射）及应用规则。清理后必须重启 Windows，重启前运行时映射保持暂停。恢复资料保存在应用数据目录的 keyboard-recovery 中。",
+        "将先备份，再请求管理员权限，清空整个 Windows Scancode Map（包括其他工具写入的映射）及应用规则。清理后必须重启 Windows，恢复资料保存在应用数据目录的 keyboard-recovery 中。",
       okText: "备份并请求清理",
       okButtonProps: { danger: true },
       cancelText: "取消",
@@ -277,18 +278,24 @@ export default function KeyMapper() {
     });
   };
   const applyToRegistry = () => {
-    if (mappings.length === 0 || busy.current) return;
+    if (!mapStatus?.legacy || !mapStatus.pending_write || busy.current) return;
+    const expectedValue = mapStatus.legacy.value;
+    const enabledRules = mappings.filter(rule => mapStatus.enabled && rule.enabled);
     modal.confirm({
       title: "写入系统注册表？",
-      content:
-        "将当前规则写入 Windows 注册表 Scancode Map，重启 Windows 后由键盘驱动读取，即使不打开本软件也生效。需要管理员授权。写入后需重启 Windows 才能完全生效。",
+      content: (
+        <div>
+          <p>这次写入将替换系统里的全部按键映射。授权后需手动重启 Windows。</p>
+          {enabledRules.length ? enabledRules.map(rule => <div key={rule.id}>{keyLabel(rule.source_key)} → {keyLabel(rule.target_key)}</div>) : <p>清除当前系统映射关系。</p>}
+        </div>
+      ),
       okText: "请求授权并写入",
       okButtonProps: { danger: true },
       cancelText: "取消",
       onOk: async () => {
         if (!beginWrite("apply")) return;
         try {
-          await keyMappingApi.applyScancodeMap(mappings);
+          await keyMappingApi.applyScancodeMap(expectedValue, mapStatus.draft_value);
           notification.success({ message: "已写入注册表，重启 Windows 后完全生效" });
           await loader.load();
         } catch (error) {
@@ -330,7 +337,9 @@ export default function KeyMapper() {
       ? "success"
       : mapStatus?.state === "error"
         ? "error"
-        : mapStatus?.state === "legacy_blocked" || mapStatus?.state === "restart_required"
+        : mapStatus?.state === "legacy_blocked" ||
+            mapStatus?.state === "restart_required" ||
+            mapStatus?.state === "pending_write"
           ? "warning"
           : "default";
   const columns = [
@@ -411,8 +420,8 @@ export default function KeyMapper() {
   ];
   const clearRules = () =>
     modal.confirm({
-      title: "清空所有运行时规则？",
-      content: "清空后立即停止映射。系统遗留映射需在下方单独清理。",
+      title: "清空所有草稿规则？",
+      content: "保存空草稿后，可写入注册表并重启以移除系统映射。",
       okText: "清空规则",
       okButtonProps: { danger: true },
       cancelText: "取消",
@@ -432,7 +441,7 @@ export default function KeyMapper() {
             />
             <Switch
               size="small"
-              aria-label="按键映射总开关"
+              aria-label="本批规则总开关"
               checked={mapStatus?.enabled ?? false}
               disabled={unavailable || !mapStatus || saving}
               loading={pendingOperation === "global"}
@@ -440,7 +449,7 @@ export default function KeyMapper() {
             />
           </div>
           <Text type="secondary">
-            软件运行时通过低级键盘钩子即时生效；写入注册表后重启仍保持；卸载不清理。
+            编辑后先保存草稿。批量写入注册表并重启 Windows 后，系统会应用这些映射。
           </Text>
         </div>
         <Space size={8}>
@@ -516,27 +525,22 @@ export default function KeyMapper() {
           message="映射状态异常"
           description={statusError ?? mapStatus?.error}
           action={
-            <Button loading={saving} onClick={() => void setEnabled(mapStatus?.enabled ?? true)}>
-              重试运行
+            <Button loading={saving} onClick={() => void refreshStatus()}>
+              刷新状态
             </Button>
           }
         />
       )}
-      {(mapStatus?.state === "legacy_blocked" || mapStatus?.state === "restart_required") && (
+      {mapStatus?.state === "legacy_blocked" && <Alert type="warning" showIcon message="检测到外部系统映射" description="写入前请核对下方系统映射，整批应用将替换已有内容。" />}
+      {mapStatus?.pending_restart && (
         <Alert
           type="warning"
           showIcon
-          message={
-            mapStatus.state === "legacy_blocked"
-              ? "遗留系统映射尚未清理，运行时映射已暂停"
-              : mapStatus?.pending_restart
-                ? "已写入注册表，重启 Windows 后完全生效"
-                : "系统映射已清空，重启 Windows 后生效"
-          }
+          message="已写入，待重启"
           description={
-            mapStatus?.pending_restart
-              ? "重启前运行时映射继续提供即时效果。重启后由键盘驱动接管，不打开本软件也生效。"
-              : "新规则仍可编辑和保存，重启并确认系统映射为空后启用。"
+            mapStatus.pending_write
+              ? "已有写入等待重启 Windows 生效；你又修改了草稿，新改动需再次写入系统注册表并重启后生效。"
+              : "请手动重启 Windows 以应用本次写入的系统按键映射；重启前重新打开应用仍会显示此状态。"
           }
         />
       )}
@@ -563,12 +567,12 @@ export default function KeyMapper() {
         />
         <div className={ui.hintRow}>
           <Text type="secondary" className={ui.hint}>
-            修改即时保存到运行时；点击「写入系统注册表」可持久化到重启后。
+            {mapStatus?.pending_write ? "草稿已保存，待写入系统注册表。" : "可一次编辑多条规则，再统一写入。"}
           </Text>
           <Button
             icon={<SaveOutlined />}
             disabled={
-              unavailable || saving || mappings.length === 0 || !!mapStatus?.pending_restart
+              unavailable || saving || !mapStatus?.pending_write || !!statusError
             }
             loading={pendingOperation === "apply"}
             onClick={applyToRegistry}
@@ -576,9 +580,9 @@ export default function KeyMapper() {
             写入系统注册表
           </Button>
         </div>
-        {mapStatus?.registry_applied && !mapStatus?.pending_restart && (
+        {mapStatus?.registry_applied && !mapStatus.pending_write && !mapStatus.pending_restart && (
           <Text type="success" className={ui.hint}>
-            当前规则已写入注册表，重启后持久生效。
+            当前规则与系统注册表一致。
           </Text>
         )}
       </section>
@@ -592,7 +596,7 @@ export default function KeyMapper() {
             key: "legacy",
             label: (
               <div className={ui.legacyHeading}>
-                <span>遗留系统映射</span>
+                <span>当前系统映射</span>
                 <Text type={needsAttention ? "warning" : "secondary"}>
                   {loading
                     ? "检查中"
@@ -601,7 +605,7 @@ export default function KeyMapper() {
                       : legacy.waiting_restart
                         ? "等待重启"
                         : legacy.present
-                          ? "需处理"
+                          ? "已读取"
                           : "无遗留"}
                 </Text>
               </div>

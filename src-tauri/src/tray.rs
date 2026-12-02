@@ -43,9 +43,9 @@ struct MappingMenu(tauri::menu::MenuItem<tauri::Wry>);
 pub fn sync_mapping_toggle(app: &tauri::AppHandle, enabled: bool) {
     if let Some(item) = app.try_state::<MappingMenu>() {
         if let Err(error) = item.0.set_text(if enabled {
-            "暂停按键映射"
+            "停用映射草稿（需写入）"
         } else {
-            "启用按键映射"
+            "启用映射草稿（需写入）"
         }) {
             tracing::warn!(%error, "Failed to update key mapping tray action");
         }
@@ -70,7 +70,7 @@ pub fn setup(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let close_all_pins =
         MenuItemBuilder::with_id("close_all_pins", "关闭全部贴图").build(app)?;
     let mapping_separator = PredefinedMenuItem::separator(app)?;
-    let mapping = MenuItemBuilder::with_id("toggle_mapping", "暂停按键映射").build(app)?;
+    let mapping = MenuItemBuilder::with_id("toggle_mapping", "停用映射草稿（需写入）").build(app)?;
     app.manage(MappingMenu(mapping.clone()));
     let quit_separator = PredefinedMenuItem::separator(app)?;
     let quit = MenuItemBuilder::with_id("quit", "退出").build(app)?;

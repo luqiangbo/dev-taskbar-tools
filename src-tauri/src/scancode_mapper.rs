@@ -117,6 +117,28 @@ pub fn scan_code(code: crate::KeyCode) -> Option<ScanCode> {
     }))
 }
 
+pub fn validate_rules(mappings: &[KeyMapping]) -> Result<(), String> {
+    let mut seen = std::collections::BTreeSet::new();
+    for mapping in mappings {
+        if mapping.source_key == crate::KeyCode::Disabled {
+            return Err("源按键不能为禁用".into());
+        }
+        let source = scan_code(mapping.source_key)
+            .ok_or("源按键不支持系统映射")?
+            .0;
+        let target = scan_code(mapping.target_key)
+            .ok_or("目标按键不支持系统映射")?
+            .0;
+        if source == target {
+            return Err("源按键和目标按键不能相同".into());
+        }
+        if !seen.insert(source) {
+            return Err("存在重复源按键".into());
+        }
+    }
+    Ok(())
+}
+
 pub fn encode(mappings: &[KeyMapping]) -> Result<Vec<u8>, String> {
     let enabled: Vec<_> = mappings.iter().filter(|item| item.enabled).collect();
     let mut seen = std::collections::HashSet::new();
@@ -174,7 +196,7 @@ pub fn read() -> Result<Option<Vec<u8>>, String> {
             return Err("Scancode Map 类型异常，不能视为没有映射；请先检查注册表值类型".into());
         }
         if size > 1024 * 1024 {
-            return Err("Scancode Map 超出安全读取范围，已暂停运行时映射".into());
+            return Err("Scancode Map 超出可读取范围，请核对系统映射".into());
         }
         let mut bytes = vec![0; size as usize];
         unsafe {

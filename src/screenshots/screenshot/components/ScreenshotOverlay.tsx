@@ -16,6 +16,7 @@ import {
 } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useCaptureBootstrap } from "../hooks/useCaptureBootstrap";
+import { waitForOverlayPaint } from "./waitForOverlayPaint";
 import { paintCaptureBackground } from "./captureBackground";
 import { EMPTY_EDITOR_HISTORY } from "./editorHistory";
 import { Button, Spin } from "antd";
@@ -237,27 +238,6 @@ function syncImageScale(image: HTMLImageElement): { scaleX: number; scaleY: numb
     scaleX: image.naturalWidth / Math.max(1, window.innerWidth),
     scaleY: image.naturalHeight / Math.max(1, window.innerHeight),
   };
-}
-
-// Windows benefits from two paint opportunities before revealing the native
-// overlay, but macOS pauses requestAnimationFrame for a hidden WebView. Always
-// resolve through a short timer as a fallback so the hidden capture window can
-// never wait forever and fail to open.
-function waitForOverlayPaint(): Promise<void> {
-  return new Promise((resolve) => {
-    let settled = false;
-    let timer = 0;
-    const finish = (): void => {
-      if (settled) return;
-      settled = true;
-      window.clearTimeout(timer);
-      resolve();
-    };
-    timer = window.setTimeout(finish, 16);
-    requestAnimationFrame(() => {
-      requestAnimationFrame(finish);
-    });
-  });
 }
 
 function selectionToImageCrop(
@@ -1389,11 +1369,11 @@ function ScreenshotOverlay(): React.JSX.Element {
       canvas.width = shot.imageWidth;
       canvas.height = shot.imageHeight;
       imageScaleRef.current = syncImageScale(img);
-      paintBackground(null);
+      const initial = shot.initialSelection ? clampSelection(shot.initialSelection) : null;
+      paintBackground(initial ?? fullScreenCandidate(window.innerWidth, window.innerHeight), undefined, 0, !!initial);
       captureReady();
+      if (initial) enterEditMode(initial);
       await waitForOverlayPaint();
-      if (!isCurrent()) return;
-      if (shot.initialSelection) enterEditMode(clampSelection(shot.initialSelection));
     },
     onError: (message) => fail(message, "selecting"),
   });
@@ -1404,8 +1384,9 @@ function ScreenshotOverlay(): React.JSX.Element {
       paintBackground(selection, selection.height);
       return;
     }
-    paintBackground(selection);
-  }, [selection, phase, paintBackground]);
+    const candidate = phase === "selecting" && !dragging ? hoveredWindow : null;
+    paintBackground(selection ?? candidate, undefined, 0, !candidate || !!selection);
+  }, [selection, phase, dragging, hoveredWindow, paintBackground]);
 
   const enterEditMode = useCallback(
     (rect: Selection, allowDoubleClickCopy = false) => {
@@ -1846,6 +1827,17 @@ function ScreenshotOverlay(): React.JSX.Element {
     ],
   );
 
+  function cancelArrowGesture() {
+    if (excalidrawEditorRef.current?.cancelArrow()) return true;
+    const owner = nativeInputGateRef.current.current();
+    if (owner && annotationGestureRef.current?.tool === "arrow") {
+      nativeCanvasHandlersRef.current?.cancel(owner);
+      nativeInputGateRef.current.reset();
+      return true;
+    }
+    return false;
+  }
+
   useOverlayKeyboard({
     blocked:
       Boolean(textEditor) ||
@@ -1916,6 +1908,7 @@ function ScreenshotOverlay(): React.JSX.Element {
       setTool(null);
       setPickerSample(null);
     },
+    cancelArrow: cancelArrowGesture,
     clearSelection: () => {
       setSelectedIds([]);
       excalidrawEditorRef.current?.clearSelection();
@@ -3034,7 +3027,7 @@ function ScreenshotOverlay(): React.JSX.Element {
       flushAnnotationPreview();
       cancelAnnotationPreview();
       if (
-        (gesture.tool === "line" || gesture.tool === "arrow") &&
+        gesture.tool === "line" &&
         (!gesture.changed || (gesture.multiClick && !gesture.completeOnFinish))
       ) {
         gesture.multiClick = true;
@@ -3843,7 +3836,25 @@ function ScreenshotOverlay(): React.JSX.Element {
       className="screenshot-overlay"
       data-region-drag={selectionDrag.cursor ? "true" : undefined}
       style={{ cursor: selectionDrag.cursor ?? undefined }}
+      onContextMenuCapture={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        cancelArrowGesture();
+      }}
+      onPointerDownCapture={(event) => {
+        if (event.button === 2) {
+          event.preventDefault();
+          event.stopPropagation();
+          cancelArrowGesture();
+        }
+      }}
       onMouseDownCapture={(event) => {
+        if (event.button === 2) {
+          event.preventDefault();
+          event.stopPropagation();
+          cancelArrowGesture();
+          return;
+        }
         if (
           selectionDrag.suppressDoubleClick() ||
           event.detail < 2 ||
@@ -3925,7 +3936,7 @@ function ScreenshotOverlay(): React.JSX.Element {
         }}
       />
 
-      {phase === "editing" && selection && (
+      {(phase === "editing" || phase === "committing") && selection && (
         <div
           ref={shotViewportRef}
           className="shot-viewport shot-viewport--excalidraw"
@@ -4936,7 +4947,7 @@ function ScreenshotOverlay(): React.JSX.Element {
         />
       )}
 
-      {phase === "editing" && selection && (
+      {(phase === "editing" || phase === "committing") && selection && (
         <>
           <AnnotationToolbar
             ref={primaryToolbarRef}

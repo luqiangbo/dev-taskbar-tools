@@ -1,9 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   GLOSSARY_PRESETS,
+  glossaryDraftValidation,
   mergeGlossaryPreset,
   parseGlossaryLines,
   removeGlossaryEntry,
+  saveGlossaryDraft,
   serializeGlossaryEntries,
   upsertGlossaryEntry,
 } from "./translationGlossaryEditor";
@@ -27,6 +29,14 @@ describe("自定义术语表结构化解析与编辑", () => {
     ]);
   });
 
+  it("批量草稿能指出重复原文、无效行和超过 100 条的输入", () => {
+    const raw = Array.from({length: 101}, (_, i) => "Term" + i + " = 译文").join("\n");
+    const result = parseGlossaryLines(raw + "\nterm1 = 重复\n未完成");
+    expect(result.overflow).toBe(true);
+    expect(result.duplicateLines).toEqual([102]);
+    expect(result.invalidLines).toEqual([103]);
+    expect(result.lineNumbers[0]).toBe(1);
+  });
   it("支持新增、覆盖更新、删除与合并模板（不覆盖已有自定义译法）", () => {
     let list = upsertGlossaryEntry([], "Worktree", "我的工作树");
     list = upsertGlossaryEntry(list, "Token", "令牌");
@@ -41,5 +51,26 @@ describe("自定义术语表结构化解析与编辑", () => {
     expect(serializeGlossaryEntries(removed.slice(0, 2))).toBe(
       "Worktree = 我的工作树\nCommit = 提交",
     );
+  });
+
+  it("空术语表允许打开与保存，超 4000 字符或保存失败时返回错误并保留原草稿", async () => {
+    expect(glossaryDraftValidation("").message).toBe("");
+
+    const tooLong = `Term = ${"译".repeat(4000)}`;
+    expect(glossaryDraftValidation(tooLong).message).toContain("4,000 字符");
+    const blockedSave = vi.fn();
+    expect(await saveGlossaryDraft(tooLong, blockedSave)).toEqual({
+      ok: false,
+      error: "术语表超过 4,000 字符",
+    });
+    expect(blockedSave).not.toHaveBeenCalled();
+
+    const failingSave = vi.fn().mockRejectedValue(new Error("磁盘写入失败"));
+    const draft = "Worktree = 工作树";
+    expect(await saveGlossaryDraft(draft, failingSave)).toEqual({
+      ok: false,
+      error: "磁盘写入失败",
+    });
+    expect(failingSave).toHaveBeenCalledWith(draft);
   });
 });

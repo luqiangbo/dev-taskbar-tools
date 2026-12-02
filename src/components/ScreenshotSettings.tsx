@@ -24,7 +24,6 @@ import type { ScreenshotConfig, ShortcutRuntimeStatus } from "../types";
 import styles from "./components.module.scss";
 import ScreenshotHistory from "./ScreenshotHistory";
 import ShortcutSelect from "./ShortcutSelect";
-import ScheduledCapture from "./ScheduledCapture";
 import CaptureExperienceSettings from "./CaptureExperienceSettings";
 import ScreenshotToolbarSettings from "./ScreenshotToolbarSettings";
 import {
@@ -32,6 +31,7 @@ import {
   DEFAULT_FONT_FAVORITES,
 } from "../screenshots/screenshot/components/systemFonts";
 import { errorMessage, MAIN_EVENTS, screenshotSettingsApi } from "../api/commands";
+import { invokeCommand } from "../api/ipc";
 import {
   applyLowConflictShortcuts,
   resetShortcutConfig,
@@ -80,6 +80,8 @@ function ScreenshotSettings({
   const [saved, setSaved] = useState<ScreenshotConfig | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const restoringPin = useRef(false);
+  const [restorePinBusy, setRestorePinBusy] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [shortcutStatuses, setShortcutStatuses] = useState<ShortcutRuntimeStatus[]>([]);
   const values = Form.useWatch([], form);
@@ -288,22 +290,44 @@ function ScreenshotSettings({
                 截取鼠标所在显示器，支持选区、标注、OCR、复制、保存和置顶。
               </span>
             </div>
-            <Button
-              type="primary"
-              loading={captureStarting(captureSnapshot)}
-              onClick={() =>
-                void screenshotSettingsApi.start().catch((error) =>
-                  notification.error({
-                    message: "启动截图失败",
-                    description: errorMessage(error),
-                  }),
-                )
-              }
-            >
-              开始截图
-            </Button>
+            <Space wrap size={8}>
+              <Button
+                type="primary"
+                loading={captureStarting(captureSnapshot)}
+                onClick={() =>
+                  void screenshotSettingsApi.start().catch((error) =>
+                    notification.error({
+                      message: "启动截图失败",
+                      description: errorMessage(error),
+                    }),
+                  )
+                }
+              >
+                开始截图
+              </Button>
+              <Button
+                loading={restorePinBusy}
+                onClick={() => {
+                  if (restoringPin.current) return;
+                  restoringPin.current = true;
+                  setRestorePinBusy(true);
+                  void invokeCommand("restore_closed_pin")
+                    .catch((error) =>
+                      notification.error({
+                        message: "恢复关闭的贴图失败",
+                        description: errorMessage(error),
+                      }),
+                    )
+                    .finally(() => {
+                      restoringPin.current = false;
+                      setRestorePinBusy(false);
+                    });
+                }}
+              >
+                恢复关闭的贴图
+              </Button>
+            </Space>
           </div>
-          <ScheduledCapture />
           <div className={`${styles.settingRow} ${styles.shortcutSection}`}>
             <Row className={styles.shortcutHeader} gutter={[12, 8]} align="middle">
               <Col flex="auto">

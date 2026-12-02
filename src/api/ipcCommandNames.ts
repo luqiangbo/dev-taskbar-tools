@@ -13,8 +13,6 @@ export const IPC_COMMAND_NAMES = [
   "test_translation_service",
   "translate_text",
   "translate_ocr_blocks",
-
-  "schedule_screenshot",
   "update_capture_preferences",
   "restore_closed_pin",
   "get_pin_restore_error",

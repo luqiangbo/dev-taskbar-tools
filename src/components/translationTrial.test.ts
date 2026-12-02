@@ -110,13 +110,28 @@ describe("翻译设置中的实际试译", () => {
     await settle();
     expect(execute).not.toHaveBeenCalled();
     expect(trialValidation({ ...draft, baiduAppId: "invalid-id" }, "Hello")).toContain("App ID");
-    expect(TRIAL_TEXT_PRESETS.length).toBeGreaterThanOrEqual(5);
+    expect(TRIAL_TEXT_PRESETS).toHaveLength(12);
     expect(new Set(TRIAL_TEXT_PRESETS.map((item) => item.id)).size).toBe(TRIAL_TEXT_PRESETS.length);
+    for (const language of ["en", "zh", "ja", "ko"] as const) {
+      expect(TRIAL_TEXT_PRESETS.filter((item) => item.language === language)).toHaveLength(3);
+    }
     for (const preset of TRIAL_TEXT_PRESETS) {
       expect(trialValidation(draft, preset.text)).toBe("");
     }
     expect(DEFAULT_TRIAL_TEXT).toContain("Ctrl+Shift+P");
   });
+  it.each([["zh","en"], ["en","ja"], ["ja","ko"], ["ko","zh"]] as const)(
+    "发送 %s 示例并请求 %s 译文", async (source, target) => {
+      const sample = TRIAL_TEXT_PRESETS.find(item => (item.language ?? "en") === source)!;
+      const trial = new TranslationTrial(vi.fn());
+      const execute = vi.fn().mockResolvedValue("译文");
+      trial.run({...draft, source, target}, sample.text, execute);
+      await settle();
+      expect(execute).toHaveBeenCalledWith({...draft, source, target}, sample.text);
+      expect(trial.state.result).toMatchObject({source, target});
+      expect(draft.source).toBe("auto");
+    },
+  );
   it("离开页面后忽略迟到的成功及复制反馈", async () => {
     const update = vi.fn();
     const trial = new TranslationTrial(update);
@@ -135,5 +150,29 @@ describe("翻译设置中的实际试译", () => {
     finish("迟到译文");
     await settle();
     expect(update).not.toHaveBeenCalled();
+  });
+
+  it("切换试译方向时清空旧结果并忽略在途响应", async () => {
+    const update = vi.fn();
+    const trial = new TranslationTrial(update);
+    let resolveInFlight!: (text: string) => void;
+    trial.run(
+      { ...draft, source: "en", target: "ja" },
+      "Hello",
+      () =>
+        new Promise<string>((resolve) => {
+          resolveInFlight = resolve;
+        }),
+    );
+    await settle();
+    expect(trial.state.pending).toBe(true);
+
+    // Switching trial direction invalidates both previous output and in-flight response.
+    trial.invalidate();
+    expect(trial.state).toEqual({ pending: false, result: null, error: "", copy: "idle" });
+
+    resolveInFlight("こんにちは");
+    await settle();
+    expect(trial.state.result).toBeNull();
   });
 });

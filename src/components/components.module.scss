@@ -614,17 +614,6 @@ $compact-radius: 10px;
   }
 }
 
-.scheduledPresetRow {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-
-  :global(.ant-input) {
-    flex: 1;
-    min-width: 0;
-  }
-}
-
 .visualizerForm {
   display: block;
 

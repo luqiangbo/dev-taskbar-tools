@@ -198,14 +198,6 @@ impl Default for WidgetConfig {
                     usage_scheme: MemoryScheme::Capsule,
                     icon_style: WidgetIconStyle::Outline,
                 },
-                WidgetMetricConfig {
-                    pair_with: None,
-                    row_layout: WidgetRowLayout::Single,
-                    kind: WidgetMetricKind::Battery,
-                    enabled: true,
-                    usage_scheme: UsageScheme::Capsule,
-                    icon_style: WidgetIconStyle::Outline,
-                },
             ],
             refresh_interval_secs: 1,
             network_interface: None,
@@ -280,6 +272,7 @@ impl WidgetConfig {
             if matches!(
                 metric.kind,
                 WidgetMetricKind::DiskIoLegacy
+                    | WidgetMetricKind::Battery
                     | WidgetMetricKind::CpuTemperature
                     | WidgetMetricKind::GpuUsage
             ) {
@@ -308,7 +301,6 @@ impl WidgetConfig {
             WidgetMetricKind::Download,
             WidgetMetricKind::Cpu,
             WidgetMetricKind::Memory,
-            WidgetMetricKind::Battery,
         ] {
             if !normalized.iter().any(|item| item.kind == kind) {
                 normalized.push(WidgetMetricConfig {
@@ -424,11 +416,7 @@ pub async fn sync_widget_dynamic_width(
     .await
 }
 
-pub fn setup_window(app: &tauri::AppHandle) -> Result<(), String> {
-    let widget = app
-        .get_webview_window("taskbar_widget")
-        .ok_or_else(|| "缺少 taskbar_widget 窗口".to_string())?;
-    taskbar::schedule_refresh(app);
+fn watch_widget(app: &AppHandle, widget: &tauri::WebviewWindow) {
     let widget_app = app.clone();
     widget.on_window_event(move |event| {
         if matches!(
@@ -438,13 +426,33 @@ pub fn setup_window(app: &tauri::AppHandle) -> Result<(), String> {
             taskbar::schedule_refresh(&widget_app);
         }
     });
+}
+
+pub fn setup_window(app: &tauri::AppHandle) -> Result<(), String> {
+    let widget = app
+        .get_webview_window("taskbar_widget")
+        .ok_or_else(|| "缺少 taskbar_widget 窗口".to_string())?;
+    taskbar::schedule_refresh(app);
+    watch_widget(app, &widget);
     let recovery_app = app.clone();
     std::thread::spawn(move || {
         let pending = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         loop {
             std::thread::sleep(std::time::Duration::from_secs(1));
-            if recovery_app.get_webview_window("taskbar_widget").is_none() {
+            if recovery_app.try_state::<sys_monitor::SysMonitorControl>().is_some_and(|control| control.is_shutdown()) {
                 break;
+            }
+            if recovery_app.get_webview_window("taskbar_widget").is_none() {
+                if !taskbar::host_visible() { continue; }
+                let Some(config) = recovery_app.config().app.windows.iter().find(|w| w.label == "taskbar_widget") else { break };
+                match tauri::WebviewWindowBuilder::from_config(&recovery_app, config)
+                    .and_then(|builder| builder.visible(false).focused(false).build()) {
+                    Ok(window) => watch_widget(&recovery_app, &window),
+                    Err(error) => {
+                        tracing::warn!(%error, "任务栏恢复后重建挂件失败");
+                        continue;
+                    }
+                }
             }
             if pending.swap(true, std::sync::atomic::Ordering::Relaxed) {
                 continue;
@@ -680,6 +688,29 @@ mod tests {
     }
 
     #[test]
+    fn old_battery_only_layout_reopens_with_supported_metrics() {
+        let mut config: WidgetConfig = serde_json::from_str(r#"{"metrics":[{"kind":"battery"}],"presets":[{"name":"电池","metrics":[{"kind":"battery"}]}]}"#).unwrap();
+        config.normalize();
+        for metrics in [&config.metrics, &config.presets[0].metrics] {
+            assert!(!metrics.iter().any(|metric| metric.kind == WidgetMetricKind::Battery || metric.pair_with == Some(WidgetMetricKind::Battery)));
+            assert!(metrics.iter().any(|metric| metric.enabled));
+        }
+
+        // Mixed config with battery paired to CPU preserves other metrics' order & style and clears battery pairing.
+        let mut mixed: WidgetConfig = serde_json::from_str(
+            r#"{"metrics":[{"kind":"memory","enabled":true,"icon_style":"text"},{"kind":"cpu","enabled":true,"pair_with":"battery","icon_style":"filled"},{"kind":"battery","enabled":true}]}"#,
+        )
+        .unwrap();
+        mixed.normalize();
+        assert!(!mixed.metrics.iter().any(|m| m.kind == WidgetMetricKind::Battery || m.pair_with == Some(WidgetMetricKind::Battery)));
+        assert_eq!(mixed.metrics[0].kind, WidgetMetricKind::Memory);
+        assert_eq!(mixed.metrics[0].icon_style, WidgetIconStyle::Text);
+        assert_eq!(mixed.metrics[1].kind, WidgetMetricKind::Cpu);
+        assert_eq!(mixed.metrics[1].icon_style, WidgetIconStyle::Filled);
+        assert_eq!(mixed.metrics[1].pair_with, None);
+    }
+
+    #[test]
     fn default_widget_config_enables_all_supported_metrics() {
         let mut config = WidgetConfig::default();
         config.normalize();
@@ -695,7 +726,6 @@ mod tests {
                 (WidgetMetricKind::Download, true),
                 (WidgetMetricKind::Cpu, true),
                 (WidgetMetricKind::Memory, true),
-                (WidgetMetricKind::Battery, true),
             ]
         );
     }
@@ -708,7 +738,7 @@ mod tests {
             ..WidgetConfig::default()
         };
         config.normalize();
-        assert_eq!(config.metrics.len(), 5);
+        assert_eq!(config.metrics.len(), 4);
         assert!(config.metrics.iter().all(|metric| metric.enabled));
         let memory = config
             .metrics
@@ -787,7 +817,7 @@ mod tests {
         )
         .unwrap();
         config.normalize();
-        assert_eq!(config.metrics.len(), 5);
+        assert_eq!(config.metrics.len(), 4);
         assert!(config
             .metrics
             .iter()

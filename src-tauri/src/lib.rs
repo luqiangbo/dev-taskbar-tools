@@ -16,6 +16,8 @@ mod image_store;
 #[cfg(test)]
 mod ipc_contract;
 mod key_mapping;
+#[cfg(test)]
+#[allow(dead_code)]
 mod key_mapping_runtime;
 mod key_types;
 mod key_visualizer;
@@ -107,7 +109,6 @@ pub fn run() {
         .plugin(tauri_plugin_autostart::Builder::new().build())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(defaults_bootstrap::BootstrapState::default())
-        .manage(key_mapping_runtime::Runtime::default())
         .manage(screenshot::create_state())
         .manage(history_preview::PreviewState::default())
         .manage(visualizer_effects::VisualizerEffectsRuntime::default())
@@ -222,7 +223,6 @@ pub fn run() {
             screenshot::pin_archive::restore_closed_pin,
             screenshot::pin_archive::get_pin_restore_error,
             screenshot::element_detection::query_capture_elements,
-            screenshot::scheduled_capture::schedule_screenshot,
             screenshot::start_screenshot,
             screenshot::start_quick_ocr,
             screenshot::close_overlay,
@@ -301,9 +301,6 @@ pub fn run() {
                 control.shutdown();
             }
             if let Some(runtime) = app.try_state::<key_visualizer::KeyVisualizerRuntime>() {
-                runtime.stop();
-            }
-            if let Some(runtime) = app.try_state::<key_mapping_runtime::Runtime>() {
                 runtime.stop();
             }
         }

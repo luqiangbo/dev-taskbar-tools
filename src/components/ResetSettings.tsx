@@ -17,7 +17,7 @@ export default function ResetSettings() {
       content: (
         <Space orientation="vertical">
           <Typography.Text>
-            将恢复应用设置、快捷键、运行时映射、外观和导航，清除翻译服务配置及密钥，并关闭开机启动。
+            将恢复应用设置、快捷键、映射草稿、外观和导航，清除翻译服务配置及密钥，并关闭开机启动。
           </Typography.Text>
           <Typography.Text>
             截图历史及收藏、日志和统计归档会保留；Windows 系统键盘映射及恢复资料不受影响。

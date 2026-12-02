@@ -168,14 +168,16 @@ fn migrate_with(
 }
 fn finish_migration(path: &Path, config: &mut config::AppConfig) -> Result<(), String> {
     let mut next = config.clone();
-    next.key_mappings.clear();
     next.key_mapping_runtime_version = 1;
-    next.key_mapping_enabled = true;
     config::save(path, &next)?;
     *config = next;
     Ok(())
 }
 fn waiting_restart(path: &Path, boot: u64) -> Result<bool, String> {
+    if let Some(written) = config::load_for_mutation(path)?.scancode_write_boot {
+        return Ok(written.abs_diff(boot) <= 2);
+    }
+    // Compatibility with successful writes made before the boot marker existed.
     let directory = directory(path)?;
     let entries = match fs::read_dir(directory) {
         Ok(entries) => entries,
@@ -292,24 +294,29 @@ fn clear_with(
     if current.as_deref() != expected {
         return Err("系统映射已变化，请刷新预览后重新确认".into());
     }
-    backup(path, "clear", config, current.as_deref(), boot)?;
+    backup(path, "before-clear", config, current.as_deref(), boot)?;
     if read()?.as_deref() != expected {
         return Err("备份期间系统映射已变化，请刷新后重试".into());
     }
     let mut next = config.clone();
     next.key_mappings.clear();
     next.key_mapping_runtime_version = 1;
+    next.scancode_write_boot = Some(boot);
     next.applied_scancode_map = None;
     crate::config_transaction::commit_scancode_change_with(
         current.as_deref(),
         None,
         &next,
-        &mut write,
+        |value| {
+            write(value)?;
+            if value.is_none() && read()?.is_some() {
+                let _ = write(current.as_deref());
+                return Err("清理后系统映射再次出现，请关闭其他映射工具并重试".into());
+            }
+            Ok(())
+        },
         |config| config::save(path, config),
     )?;
-    if read()?.is_some() {
-        return Err("清理后系统映射再次出现，请关闭其他映射工具并重试".into());
-    }
     *config = next;
     Ok(())
 }
@@ -339,22 +346,27 @@ fn apply_with(
     if current.as_deref() != expected {
         return Err("系统映射已变化，请刷新后重试".into());
     }
-    backup(path, "apply", config, current.as_deref(), boot)?;
+    backup(path, "before-apply", config, current.as_deref(), boot)?;
     if read()?.as_deref() != expected {
         return Err("备份期间系统映射已变化，请刷新后重试".into());
     }
     let mut next = config.clone();
+    next.scancode_write_boot = Some(boot);
     next.applied_scancode_map = scancode_mapper::backup_encode(Some(encoded));
     crate::config_transaction::commit_scancode_change_with(
         current.as_deref(),
         Some(encoded),
         &next,
-        &mut write,
+        |value| {
+            write(value)?;
+            if value == Some(encoded) && read()?.as_deref() != Some(encoded) {
+                let _ = write(current.as_deref());
+                return Err("写入后系统映射不一致，请关闭其他映射工具并重试".into());
+            }
+            Ok(())
+        },
         |config| config::save(path, config),
     )?;
-    if read()?.as_deref() != Some(encoded) {
-        return Err("写入后系统映射不一致，请关闭其他映射工具并重试".into());
-    }
     *config = next;
     Ok(())
 }
@@ -467,7 +479,7 @@ mod tests {
             enabled: true,
         });
         migrate_with(&path, &mut config, Some(&[1, 2]), 100).unwrap();
-        assert!(config.key_mappings.is_empty());
+        assert_eq!(config.key_mappings[0].id, "old");
         let recovery_path = fs::read_dir(directory(&path).unwrap())
             .unwrap()
             .next()
@@ -487,7 +499,7 @@ mod tests {
             enabled: true,
         });
         migrate_with(&path, &mut config, None, 100).unwrap();
-        assert_eq!(config.key_mappings.len(), 1);
+        assert_eq!(config.key_mappings.len(), 2);
         assert_eq!(fs::read_dir(directory(&path).unwrap()).unwrap().count(), 1);
         fs::remove_dir_all(root).unwrap();
     }
@@ -613,6 +625,122 @@ mod tests {
         assert_eq!(reinstalled.key_mappings.len(), 1);
         assert!(!reinstalled.key_mapping_enabled);
         assert!(waiting_restart(&path, 100).unwrap());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn apply_persists_boot_marker_until_reboot_and_keeps_draft_intact() {
+        let root = root();
+        let path = root.join("config.json");
+        let mut config = config::AppConfig::default();
+        config.key_mappings.push(crate::KeyMapping {
+            id: "r1".into(),
+            source_key: crate::KeyCode::CapsLock,
+            target_key: crate::KeyCode::Escape,
+            enabled: true,
+        });
+        config::save(&path, &config).unwrap();
+        let encoded = scancode_mapper::encode(&config.key_mappings).unwrap();
+        let registry = std::cell::RefCell::new(None::<Vec<u8>>);
+
+        apply_with(
+            &path,
+            &mut config,
+            &encoded,
+            None,
+            500,
+            || Ok(registry.borrow().clone()),
+            |value| {
+                *registry.borrow_mut() = value.map(Vec::from);
+                Ok(())
+            },
+        )
+        .unwrap();
+
+        assert_eq!(registry.borrow().as_deref(), Some(encoded.as_slice()));
+        assert_eq!(config.scancode_write_boot, Some(500));
+        assert_eq!(
+            config.applied_scancode_map,
+            scancode_mapper::backup_encode(Some(&encoded))
+        );
+        // Same boot (reopening app) still reports waiting for restart.
+        assert!(waiting_restart(&path, 501).unwrap());
+        // After Windows reboot, waiting_restart clears.
+        assert!(!waiting_restart(&path, 2500).unwrap());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn readback_mismatch_or_cancelled_uac_never_marks_pending_restart() {
+        let root = root();
+        let path = root.join("config.json");
+        let mut config = config::AppConfig::default();
+        config.key_mappings.push(crate::KeyMapping {
+            id: "r1".into(),
+            source_key: crate::KeyCode::KeyA,
+            target_key: crate::KeyCode::KeyB,
+            enabled: true,
+        });
+        config::save(&path, &config).unwrap();
+        let encoded = scancode_mapper::encode(&config.key_mappings).unwrap();
+
+        // Simulate UAC cancellation after prepare-apply backup.
+        backup(&path, "prepare-apply", &config, None, 500).unwrap();
+        assert!(!waiting_restart(&path, 500).unwrap());
+
+        // Simulate readback mismatch during apply.
+        let registry = std::cell::RefCell::new(Some(vec![9, 9]));
+        let writes = std::cell::Cell::new(0usize);
+        let err = apply_with(
+            &path,
+            &mut config,
+            &encoded,
+            Some(&[9, 9]),
+            500,
+            || {
+                if writes.get() == 1 {
+                    Ok(Some(vec![7, 7]))
+                } else {
+                    Ok(registry.borrow().clone())
+                }
+            },
+            |value| {
+                writes.set(writes.get() + 1);
+                *registry.borrow_mut() = value.map(Vec::from);
+                Ok(())
+            },
+        )
+        .unwrap_err();
+        assert!(err.contains("不一致"), "unexpected error: {err}");
+        // Registry was rolled back and config.json did not record pending restart.
+        assert_eq!(*registry.borrow(), Some(vec![9, 9]));
+        let reloaded = config::load_for_mutation(&path).unwrap();
+        assert_eq!(reloaded.scancode_write_boot, None);
+        assert_eq!(reloaded.applied_scancode_map, None);
+        assert_eq!(reloaded.key_mappings.len(), 1);
+        assert!(!waiting_restart(&path, 500).unwrap());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn external_registry_change_aborts_apply_before_writing() {
+        let root = root();
+        let path = root.join("config.json");
+        let mut config = config::AppConfig::default();
+        config::save(&path, &config).unwrap();
+        let encoded = scancode_mapper::encode(&[]).unwrap();
+        let err = apply_with(
+            &path,
+            &mut config,
+            &encoded,
+            None,
+            500,
+            || Ok(Some(vec![1, 2, 3, 4])),
+            |_| panic!("should not write when external tool modified registry"),
+        )
+        .unwrap_err();
+        assert!(err.contains("已变化"), "unexpected error: {err}");
+        assert!(!waiting_restart(&path, 500).unwrap());
         fs::remove_dir_all(root).unwrap();
     }
 }

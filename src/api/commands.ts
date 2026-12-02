@@ -30,7 +30,7 @@ export const keyMappingApi = {
   supportedKeys: () =>
     logRead("key_mapping", "读取支持按键", () => invokeCommand("get_supported_keys")),
   mappings: () =>
-    logRead("key_mapping", "读取运行时映射规则", () => invokeCommand("get_key_mappings")),
+    logRead("key_mapping", "读取映射草稿", () => invokeCommand("get_key_mappings")),
   status: (forceRefresh = false) =>
     logRead("key_mapping", "读取映射运行状态", () =>
       invokeCommand("get_key_mapping_status", { forceRefresh }),
@@ -49,9 +49,9 @@ export const keyMappingApi = {
     logOperation("key_mapping", "备份并清理遗留系统映射", () =>
       invokeCommand("clear_legacy_key_mappings", { expectedValue }),
     ),
-  applyScancodeMap: (mappings: KeyMapping[]) =>
+  applyScancodeMap: (expectedValue: string | null, expectedDraft: string) =>
     logOperation("key_mapping", "写入注册表映射", () =>
-      invokeCommand("apply_scancode_map", { mappings }),
+      invokeCommand("apply_scancode_map", { expectedValue, expectedDraft }),
     ),
 };
 

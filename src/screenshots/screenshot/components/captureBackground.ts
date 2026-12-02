@@ -1,4 +1,4 @@
-export const OUTSIDE_DIM_OPACITY = 0.55;
+export const OUTSIDE_DIM_OPACITY = 0.7;
 export interface BackgroundCrop {
   sourceX: number;
   sourceY: number;

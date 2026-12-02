@@ -24,9 +24,8 @@ export function enabledWidgetMetrics(
   return metrics.filter(
     (metric) =>
       metric.enabled &&
-      (status === null ||
-        ((metric.kind !== "battery" || status.battery != null) &&
-          (metric.kind !== "cpu" || status.cpu_usage != null))),
+      metric.kind !== "battery" &&
+      (status === null || metric.kind !== "cpu" || status.cpu_usage != null),
   );
 }
 

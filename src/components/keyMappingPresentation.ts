@@ -56,7 +56,7 @@ export function legacyNeedsAttention(
     !!readError ||
     (!!status &&
       (!status.legacy ||
-        status.legacy.present ||
+        (status.legacy.present && !status.registry_applied) ||
         !!status.legacy.parse_error ||
         status.legacy.waiting_restart))
   );

@@ -1,6 +1,6 @@
 mod engine;
 mod native;
-pub(crate) use engine::{rules, Rules};
+use engine::Rules;
 use std::sync::{
     atomic::{AtomicU8, AtomicUsize, Ordering},
     Arc, Mutex,

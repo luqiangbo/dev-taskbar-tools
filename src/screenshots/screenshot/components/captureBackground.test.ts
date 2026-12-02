@@ -49,7 +49,7 @@ describe("截图选区背景", () => {
     expect(operations).toEqual([
       ["reset"],
       ["image", "none", 1, image, 0, 0, 400, 200],
-      ["dim", "rgba(0, 0, 0, 0.55)"],
+      ["dim", "rgba(0, 0, 0, 0.7)"],
       ["image", "none", 1, image, 0, 0, 400, 200],
     ]);
     expect(context.rect).toHaveBeenCalledWith(20, 30, 100, 80);

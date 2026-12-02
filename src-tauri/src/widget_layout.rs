@@ -509,4 +509,37 @@ mod tests {
         assert!((t.y * 1.2625).round() + (t.height * 1.2625).round() <= 60.0);
         assert!(t.x >= 0.0);
     }
+
+    #[test]
+    fn fullscreen_host_loss_hides_widget_and_returning_host_restores_it() {
+        let start = Instant::now();
+        let mut controller = visible(start);
+        let ready = LayoutProbe::Ready(target());
+
+        // Fullscreen hides taskbar host (context = None, ProbeFailed); after tolerance, widget hides.
+        let _ = controller.resolve(None, LayoutProbe::ProbeFailed, start + Duration::from_secs(1));
+        let hidden_target =
+            controller.resolve(None, LayoutProbe::ProbeFailed, start + Duration::from_secs(5));
+        assert!(hidden_target.is_none());
+        let hidden = controller.complete(LayoutProbe::ProbeFailed, hidden_target, Ok(false));
+        assert!(!hidden.visible);
+
+        // Taskbar host returns (possibly with a new HWND) -> widget recovers and becomes visible again.
+        let mut returned_ctx = context().unwrap();
+        returned_ctx.host += 1;
+        let _ = controller.resolve(
+            Some(returned_ctx.clone()),
+            ready,
+            start + Duration::from_secs(6),
+        );
+        let recovered_target = controller.resolve(
+            Some(returned_ctx),
+            ready,
+            start + Duration::from_secs(6) + STABLE,
+        );
+        assert!(recovered_target.is_some());
+        let restored = controller.complete(ready, recovered_target, Ok(true));
+        assert!(restored.visible);
+        assert!(restored.revision > hidden.revision);
+    }
 }

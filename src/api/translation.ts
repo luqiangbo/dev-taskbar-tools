@@ -143,7 +143,7 @@ export function translationSettingsError(draft: TranslationSettingsDraft) {
     }
     if (draft.openaiModel.trim().length > 256) return "模型名称过长";
   }
-  if ((draft.customGlossary ?? "").length > 4000) {
+  if (Array.from(draft.customGlossary ?? "").length > 4000) {
     return "自定义术语表不能超过 4,000 字符";
   }
   return "";

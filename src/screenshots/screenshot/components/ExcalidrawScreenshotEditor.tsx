@@ -59,8 +59,15 @@ import { annotationHitTest } from "./annotationHitTest";
 import { captureAnnotationCanvas } from "./captureAnnotationCanvas";
 import { SYSTEM_FONTS } from "./systemFonts";
 import { readTextBackdrop, readTextOutline } from "./textTypes";
+import {
+  arrowStyleElementPatch,
+  finishArrowGesture,
+  isShortArrowDrag,
+  type ArrowGesture,
+} from "./arrowGesture";
 
 export interface ExcalidrawScreenshotEditorHandle {
+  cancelArrow: () => boolean;
   clearSelection: () => void;
   hitTest: (clientX: number, clientY: number) => boolean;
   exportPng: (background?: HTMLCanvasElement) => Promise<Uint8Array>;
@@ -299,6 +306,47 @@ const ExcalidrawScreenshotEditor = forwardRef<ExcalidrawScreenshotEditorHandle, 
     const mosaicActiveRef = useRef(false);
     const cropRef = useRef<ExcalidrawCrop | null>(null);
     const captureKeyRef = useRef("");
+    const arrowGesture = useRef<ArrowGesture | null>(null);
+
+    const finishArrow = useCallback((cancel: boolean) => {
+      const gesture = arrowGesture.current;
+      const editor = apiRef.current;
+      if (!gesture || !editor || gesture.captureKey !== captureKeyRef.current) return false;
+      arrowGesture.current = null;
+      return finishArrowGesture({
+        gesture,
+        currentCaptureKey: captureKeyRef.current,
+        editor: editor as never,
+        cancel,
+        captureUpdateNever: CaptureUpdateAction.NEVER,
+        cloneWith: (element, patch) => newElementWith(element as never, patch as never) as never,
+      });
+    }, []);
+
+    useEffect(() => {
+      const up = (event: PointerEvent) => {
+        const gesture = arrowGesture.current;
+        if (!gesture || gesture.pointerId !== event.pointerId || event.button !== 0) return;
+        const short = isShortArrowDrag(gesture, event.clientX, event.clientY);
+        // Excalidraw installs its own window listener during pointerdown.
+        window.setTimeout(() => {
+          if (arrowGesture.current === gesture) finishArrow(short);
+        }, 0);
+      };
+      const cancel = () => { finishArrow(true); };
+      const pointerCancel = (event: PointerEvent) => {
+        if (arrowGesture.current?.pointerId === event.pointerId) cancel();
+      };
+      window.addEventListener("pointerup", up);
+      window.addEventListener("pointercancel", pointerCancel);
+      window.addEventListener("blur", cancel);
+      return () => {
+        arrowGesture.current = null;
+        window.removeEventListener("pointerup", up);
+        window.removeEventListener("pointercancel", pointerCancel);
+        window.removeEventListener("blur", cancel);
+      };
+    }, [props.captureKey, finishArrow]);
     const reportedToolRef = useRef<AnnotTool>("select");
     const reportedSelectionRef = useRef<ExcalidrawSelectionState>({
       tool: null,
@@ -417,12 +465,12 @@ const ExcalidrawScreenshotEditor = forwardRef<ExcalidrawScreenshotEditorHandle, 
             ? { roundness: excalidrawRectangleRoundness(changes.roundness) }
             : {}),
           ...(kind === "arrow" && changes.arrowStyle !== undefined
-            ? changes.arrowStyle === "elbow"
-              ? { elbowed: true, roundness: null }
-              : {
-                  elbowed: false,
-                  roundness: changes.arrowStyle === "round" ? { type: 2 } : null,
-                }
+            ? arrowStyleElementPatch(
+                changes.arrowStyle === "round" || changes.arrowStyle === "elbow"
+                  ? changes.arrowStyle
+                  : "sharp",
+                "points" in element ? (element.points as readonly (readonly [number, number])[]) : undefined,
+              )
             : {}),
           ...(kind === "arrow" &&
           (changes.startArrowhead !== undefined || changes.endArrowhead !== undefined)
@@ -919,6 +967,7 @@ const ExcalidrawScreenshotEditor = forwardRef<ExcalidrawScreenshotEditorHandle, 
     useImperativeHandle(
       ref,
       () => ({
+        cancelArrow: () => finishArrow(true),
         clearSelection: () => {
           apiRef.current?.updateScene({
             appState: { selectedElementIds: {}, editingGroupId: null },
@@ -982,6 +1031,9 @@ const ExcalidrawScreenshotEditor = forwardRef<ExcalidrawScreenshotEditorHandle, 
           return new Uint8Array(await result.arrayBuffer());
         },
         setTool: (tool) => {
+          if (tool !== "arrow" && arrowGesture.current) {
+            arrowGesture.current = null;
+          }
           requestedToolRef.current = tool;
           mosaicActiveRef.current = tool === "mosaic";
           setMosaicActive(tool === "mosaic");
@@ -1012,6 +1064,7 @@ const ExcalidrawScreenshotEditor = forwardRef<ExcalidrawScreenshotEditorHandle, 
       // origin changes so annotations are composited relative to the new crop.
       [
         applySelectionStyle,
+        finishArrow,
         failed,
         props.baseCanvas,
         props.crop?.sourceX,
@@ -1032,12 +1085,27 @@ const ExcalidrawScreenshotEditor = forwardRef<ExcalidrawScreenshotEditorHandle, 
           event.preventDefault();
           event.stopPropagation();
         }}
+        onContextMenuCapture={(event) => {
+          finishArrow(true);
+          event.preventDefault();
+          event.stopPropagation();
+        }}
         onPointerDownCapture={(event) => {
+          if (event.button === 2) {
+            event.preventDefault();
+            event.stopPropagation();
+            finishArrow(true);
+            return;
+          }
           if (event.button === 0) {
             // Capture before Excalidraw creates the new freedraw element.
             gestureIdsRef.current = new Set(
               apiRef.current?.getSceneElements().map((element) => element.id),
             );
+            if (apiRef.current?.getAppState().activeTool.type === "arrow") {
+              arrowGesture.current = { pointerId: event.pointerId, captureKey: captureKeyRef.current,
+                x: event.clientX, y: event.clientY, baseline: gestureIdsRef.current };
+            }
           }
           if (event.button === 1) {
             event.preventDefault();

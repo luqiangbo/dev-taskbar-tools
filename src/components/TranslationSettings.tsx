@@ -61,6 +61,7 @@ export default function TranslationSettings() {
   const [linkError, setLinkError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [testText, setTestText] = useState(DEFAULT_TRIAL_TEXT);
+  const [trialTarget, setTrialTarget] = useState<TranslationSettingsDraft["target"] | null>(null);
   const [trialState, setTrialState] = useState(EMPTY_TRIAL);
   const trialRef = useRef<TranslationTrial | null>(null);
   if (!trialRef.current) trialRef.current = new TranslationTrial(setTrialState);
@@ -94,6 +95,7 @@ export default function TranslationSettings() {
       if (disposed) return;
       setSaved(result);
       setDraft(settingsDraft(result));
+      setTrialTarget(result.target);
       setEditing(!translationConfigured(result));
       if (error) setSaveError(`上次翻译设置未保存：${String(error)}`);
     })().catch((error) => {
@@ -114,8 +116,7 @@ export default function TranslationSettings() {
     setDraft(next);
     const isPreferencePatch =
       patch.source !== undefined ||
-      patch.target !== undefined ||
-      patch.customGlossary !== undefined;
+      patch.target !== undefined;
     if (isPreferencePatch) {
       setDirty(true);
       setSaveError("");
@@ -123,9 +124,7 @@ export default function TranslationSettings() {
         {
           source: next.source,
           target: next.target,
-          customGlossary: next.customGlossary,
         },
-        patch.customGlossary !== undefined ? 450 : undefined,
       );
     } else {
       setCredentialError("");
@@ -175,6 +174,7 @@ export default function TranslationSettings() {
       drafts.current = {};
       setSaved(result);
       setDraft(settingsDraft(result));
+      setTrialTarget(result.target);
       setEditing(true);
       notification.success({ message: "翻译配置已重置", description: "可重新选择模型并填写 Key。" });
     } catch (error) {
@@ -204,6 +204,7 @@ export default function TranslationSettings() {
       provider,
       source: draft.source,
       target: draft.target,
+      customGlossary: draft.customGlossary,
     };
     // Auto-select the top recommended preset when switching to OpenAI for the first time.
     const next =
@@ -255,7 +256,12 @@ export default function TranslationSettings() {
     }
   };
   const test = () => {
-    if (draft && !operationPending.current) trial.run(draft, testText, translationApi.test);
+    if (draft && !operationPending.current)
+      trial.run(
+        { ...draft, source: "auto", target: trialTarget ?? draft.target },
+        testText,
+        translationApi.test,
+      );
   };
   const savedTrial = useRef<unknown>(null);
   useEffect(() => {
@@ -322,11 +328,28 @@ export default function TranslationSettings() {
           saved.openaiBaseUrl?.trim() && saved.openaiModel?.trim() && saved.openaiKeyConfigured,
         )
       : saved.deeplKeyConfigured;
+  const activeTarget = trialTarget ?? draft.target;
   const settingsError = translationSettingsError(draft);
-  const testError = trialValidation(draft, testText);
+  const testError = trialValidation({ ...draft, source: "auto", target: activeTarget }, testText);
   const guide = resolveTranslationGuide(draft);
-  const languageLabel = (value: string) =>
-    SOURCE_LANGUAGES.find((item) => item.value === value)?.label ?? value;
+  const changeTrialTarget = (target: TranslationSettingsDraft["target"]) => {
+    trial.invalidate();
+    setTrialTarget(target);
+  };
+  const presetOptions = (
+    [
+      ["en", "英语"],
+      ["zh", "中文"],
+      ["ja", "日语"],
+      ["ko", "韩语"],
+    ] as const
+  ).map(([language, label]) => ({
+    label,
+    options: TRIAL_TEXT_PRESETS.filter((item) => item.language === language).map((item) => ({
+      value: item.id,
+      label: item.label,
+    })),
+  }));
   const savedLabel = saving
     ? "正在保存…"
     : saveError
@@ -383,20 +406,16 @@ export default function TranslationSettings() {
         <div className={styles.workspace}>
           <div className={styles.pane}>
             <div className={styles.paneHeader}>
-              <span>
-                原文 <small>{languageLabel(draft.source)}</small>
-              </span>
+              <span>原文</span>
               <div className={styles.paneActions}>
                 <Select
                   aria-label="选择测试示例"
                   size="small"
                   className={styles.presetSelect}
+                  popupMatchSelectWidth={false}
                   placeholder="切换示例"
                   value={TRIAL_TEXT_PRESETS.find((item) => item.text === testText)?.id}
-                  options={TRIAL_TEXT_PRESETS.map((item) => ({
-                    value: item.id,
-                    label: item.label,
-                  }))}
+                  options={presetOptions}
                   onChange={(presetId) => {
                     const matched = TRIAL_TEXT_PRESETS.find((item) => item.id === presetId);
                     if (!matched) return;
@@ -435,7 +454,8 @@ export default function TranslationSettings() {
           <div className={`${styles.pane} ${styles.output}`}>
             <div className={styles.paneHeader}>
               <span>
-                译文 <small>{languageLabel(draft.target)}</small>
+                译文 <Select size="small" aria-label="试译目标语言" value={activeTarget}
+                  options={TARGET_LANGUAGES} onChange={changeTrialTarget} />
               </span>
               <Button
                 size="small"
@@ -806,8 +826,13 @@ export default function TranslationSettings() {
               style={{ marginTop: 10, marginBottom: 0 }}
             >
               <CustomGlossaryEditor
-                value={draft.customGlossary ?? ""}
-                onChange={(customGlossary) => change({ customGlossary })}
+                value={saved.customGlossary ?? ""}
+                onSave={async customGlossary => {
+                  const result = await saveTranslationSettingsPatch({customGlossary});
+                  trial.invalidate();
+                  setSaved(result);
+                  setDraft(current => current && ({...current, customGlossary: result.customGlossary}));
+                }}
               />
             </Form.Item>
           </Form>
@@ -825,7 +850,6 @@ export default function TranslationSettings() {
                       {
                         source: draft.source,
                         target: draft.target,
-                        customGlossary: draft.customGlossary,
                       },
                       0,
                     )

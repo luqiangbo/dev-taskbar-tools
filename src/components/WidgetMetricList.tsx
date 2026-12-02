@@ -28,15 +28,13 @@ const schemes = [
 
 export function WidgetMetricList({
   metrics,
-  batteryAvailable,
   onChange,
 }: {
   metrics: WidgetMetricConfig[];
-  batteryAvailable: boolean;
   onChange: (metrics: WidgetMetricConfig[]) => void;
 }) {
   const pageActive = usePageActive();
-  const visible = metrics.filter((metric) => batteryAvailable || metric.kind !== "battery");
+  const visible = metrics.filter((metric) => metric.kind !== "battery");
   const kinds = visible.map((metric) => metric.kind);
   const [drag, setDrag] = useState<MetricDrag | null>(null);
   const dragRef = useRef<MetricDrag | null>(null);
@@ -118,7 +116,7 @@ export function WidgetMetricList({
     };
     frame = requestAnimationFrame(scroll);
     return () => cancelAnimationFrame(frame);
-  }, [drag?.active, metrics, batteryAvailable, pageActive]);
+  }, [drag?.active, metrics, pageActive]);
   const finish = (cancelled: boolean) => {
     const current = dragRef.current;
     dragRef.current = null;

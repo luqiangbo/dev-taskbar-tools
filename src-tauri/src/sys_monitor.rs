@@ -63,6 +63,10 @@ impl SysMonitorControl {
         self.update(|_| {});
     }
 
+    pub fn is_shutdown(&self) -> bool {
+        self.settings.0.lock().unwrap_or_else(|e| e.into_inner()).shutdown
+    }
+
     pub fn shutdown(&self) {
         self.update(|settings| settings.shutdown = true);
     }
