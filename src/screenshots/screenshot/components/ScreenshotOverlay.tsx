@@ -1866,6 +1866,10 @@ function ScreenshotOverlay(): React.JSX.Element {
         setQrError("");
         return true;
       }
+      if (translation.visible || translation.running) {
+        translation.hide();
+        return true;
+      }
       if (ocrRunning || ocrPanel.result || ocrPanel.error) {
         closeOcr();
         return true;

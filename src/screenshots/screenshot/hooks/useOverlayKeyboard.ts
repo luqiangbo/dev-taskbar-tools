@@ -64,6 +64,8 @@ export function overlayKeyAction(
 ):
   | "cancel"
   | "clear"
+  | "exit-picker"
+  | "exit-tool"
   | "confirm"
   | "undo"
   | "redo"
@@ -80,14 +82,21 @@ export function overlayKeyAction(
   if (event.isComposing || event.key === "Process") return null;
   if (textInput || options.isEditingText?.()) return null;
   if (options.blocked) return null;
-  if (event.key === "Escape")
-    return options.phase === "editing" &&
-      (options.hasEditorSelection ||
+  if (event.key === "Escape") {
+    if (options.phase === "editing") {
+      if (
+        options.hasEditorSelection ||
         options.hasSelectedText ||
         options.hasSelectedNumber ||
-        options.hasSelectedRaster)
-      ? "clear"
-      : "cancel";
+        options.hasSelectedRaster
+      ) {
+        return "clear";
+      }
+      if (options.tool === "picker") return "exit-picker";
+      if (options.tool && options.tool !== "select") return "exit-tool";
+    }
+    return "cancel";
+  }
   if (options.busy) return null;
   const modifier = event.ctrlKey || event.metaKey;
   const key = event.key.toLowerCase();
@@ -195,6 +204,8 @@ export function useOverlayKeyboard(options: Options): void {
       event.stopImmediatePropagation();
       if (action === "cancel") options.cancel();
       else if (action === "clear") options.clearSelection();
+      else if (action === "exit-picker") options.exitPicker();
+      else if (action === "exit-tool") options.returnToSelect();
       else if (action === "confirm") options.confirm();
       else if (action === "undo") options.undo();
       else if (action === "redo") options.redo();

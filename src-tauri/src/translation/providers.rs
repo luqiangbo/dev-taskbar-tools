@@ -5,26 +5,24 @@ use super::{
 use reqwest::{Client, RequestBuilder, Response};
 use serde_json::Value;
 use std::{sync::OnceLock, time::Duration};
-static CLIENT: OnceLock<Client> = OnceLock::new();
+static CRYPTO_INIT: OnceLock<bool> = OnceLock::new();
 
 pub(super) fn client() -> Result<Client, String> {
-    if let Some(client) = CLIENT.get() {
-        return Ok(client.clone());
-    }
-    if rustls::crypto::CryptoProvider::get_default().is_none() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
-    }
-    if rustls::crypto::CryptoProvider::get_default().is_none() {
+    let ok = *CRYPTO_INIT.get_or_init(|| {
+        if rustls::crypto::CryptoProvider::get_default().is_none() {
+            let _ = rustls::crypto::ring::default_provider().install_default();
+        }
+        rustls::crypto::CryptoProvider::get_default().is_some()
+    });
+    if !ok {
         return Err("无法初始化翻译 TLS 服务".into());
     }
-    let client = Client::builder()
+    Client::builder()
         .connect_timeout(Duration::from_secs(10))
         .timeout(Duration::from_secs(45))
         .redirect(reqwest::redirect::Policy::none())
         .build()
-        .map_err(|_| "无法初始化翻译网络服务")?;
-    let _ = CLIENT.set(client.clone());
-    Ok(client)
+        .map_err(|_| "无法初始化翻译网络服务".into())
 }
 
 pub(super) fn language_code(provider: Provider, language: Language, target: bool) -> &'static str {
@@ -87,8 +85,38 @@ pub(super) fn split_text(text: &str, provider: Provider) -> Result<Vec<TextPart>
     Ok(parts)
 }
 
-pub(super) fn status_error(status: u16, provider: Provider, _value: &Value) -> String {
+pub(super) fn extract_openai_error_message(value: &Value) -> Option<String> {
+    let error = value
+        .get("error")
+        .or_else(|| value.as_array().and_then(|arr| arr.first()).and_then(|v| v.get("error")))?;
+    let message = error
+        .get("message")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())?;
+    Some(message.chars().take(160).collect())
+}
+
+pub(super) fn status_error(status: u16, provider: Provider, value: &Value) -> String {
     if provider == Provider::Openai {
+        if let Some(detail) = extract_openai_error_message(value) {
+            let lower = detail.to_ascii_lowercase();
+            if lower.contains("api key not valid") || lower.contains("api_key_invalid") {
+                return "API Key 无效，请检查是否从服务商后台复制了完整密钥".into();
+            }
+            if lower.contains("user location is not supported") {
+                return "当前网络地区不支持该 API（如 Gemini 地区限制），请检查代理或网络环境".into();
+            }
+            let base = match status {
+                401 | 403 => "API Key 无效或无权限",
+                402 => "账户余额不足",
+                404 => "接口地址或模型名称不存在",
+                429 => "请求频率受限或配额已用完",
+                400 => "请求被服务商拒绝",
+                _ => "大模型服务返回错误",
+            };
+            return format!("{base}：{detail}");
+        }
         return match status {
             401 | 403 => "API Key 无效或无权限，请检查密钥与模型权限".into(),
             402 => "账户余额不足，请检查服务商配额".into(),

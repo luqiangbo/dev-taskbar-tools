@@ -47,7 +47,16 @@ const FALLBACK_CONFIG: WidgetConfig = {
       row_layout: "single",
     },
     {
+      kind: "cpu",
+      pair_with: "memory",
+      enabled: true,
+      usage_scheme: "capsule",
+      icon_style: "outline",
+      row_layout: "single",
+    },
+    {
       kind: "memory",
+      pair_with: "cpu",
       enabled: true,
       usage_scheme: "capsule",
       icon_style: "outline",

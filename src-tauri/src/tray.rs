@@ -1,8 +1,8 @@
 use crate::screenshot;
+use serde::Serialize;
 use tauri::{
-    menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    Emitter, Manager,
+    Emitter, Manager, PhysicalPosition,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -19,6 +19,12 @@ enum TrayAction {
     CloseAllPins,
     ToggleMapping,
     Quit,
+}
+
+#[derive(Clone, Copy, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrayMenuState {
+    pub mapping_enabled: bool,
 }
 
 fn tray_action(id: &str) -> Option<TrayAction> {
@@ -39,113 +45,203 @@ fn tray_action(id: &str) -> Option<TrayAction> {
     }
 }
 
-struct MappingMenu(tauri::menu::MenuItem<tauri::Wry>);
+fn read_mapping_enabled(app: &tauri::AppHandle) -> bool {
+    app.try_state::<crate::AppState>()
+        .and_then(|state| state.config.lock().ok().map(|cfg| cfg.key_mapping_enabled))
+        .unwrap_or(true)
+}
+
 pub fn sync_mapping_toggle(app: &tauri::AppHandle, enabled: bool) {
-    if let Some(item) = app.try_state::<MappingMenu>() {
-        if let Err(error) = item.0.set_text(if enabled {
-            "停用映射草稿（需写入）"
-        } else {
-            "启用映射草稿（需写入）"
-        }) {
-            tracing::warn!(%error, "Failed to update key mapping tray action");
-        }
+    let payload = TrayMenuState {
+        mapping_enabled: enabled,
+    };
+    if let Err(error) = app.emit_to("tray_menu", "tray-menu-state", payload) {
+        tracing::warn!(%error, "Failed to sync key mapping state to tray menu");
     }
 }
 
+fn calculate_tray_menu_position(
+    click_x: i32,
+    click_y: i32,
+    menu_width: i32,
+    menu_height: i32,
+    work_area: [i32; 4],
+) -> (i32, i32) {
+    let [left, top, right, bottom] = work_area;
+    let margin = 8;
+    let min_x = left + margin;
+    let max_x = (right - menu_width - margin).max(min_x);
+    let min_y = top + margin;
+    let max_y = (bottom - menu_height - margin).max(min_y);
+    let preferred_x = click_x - menu_width / 2;
+    let preferred_y = if click_y - menu_height - margin >= top {
+        click_y - menu_height - margin
+    } else {
+        click_y + margin
+    };
+    (preferred_x.clamp(min_x, max_x), preferred_y.clamp(min_y, max_y))
+}
+
+fn hide_menu_window(app: &tauri::AppHandle) {
+    if let Some(window) = app.get_webview_window("tray_menu") {
+        let _ = window.hide();
+    }
+}
+
+fn toggle_tray_menu(app: &tauri::AppHandle, position: PhysicalPosition<f64>) {
+    let Some(window) = app.get_webview_window("tray_menu") else {
+        screenshot::show_main_window(app);
+        return;
+    };
+    if window.is_visible().unwrap_or(false) {
+        let _ = window.hide();
+        return;
+    }
+
+    let click_x = position.x.round() as i32;
+    let click_y = position.y.round() as i32;
+    let scale = window.scale_factor().unwrap_or(1.0);
+    let (menu_w, menu_h) = window
+        .outer_size()
+        .map(|s| (s.width as i32, s.height as i32))
+        .unwrap_or(((288.0 * scale).round() as i32, (360.0 * scale).round() as i32));
+
+    let monitor = window
+        .available_monitors()
+        .ok()
+        .and_then(|monitors| {
+            monitors.into_iter().find(|m| {
+                let p = m.position();
+                let s = m.size();
+                click_x >= p.x
+                    && click_x < p.x + s.width as i32
+                    && click_y >= p.y
+                    && click_y < p.y + s.height as i32
+            })
+        })
+        .or_else(|| window.primary_monitor().ok().flatten());
+
+    let work_area = monitor
+        .map(|m| {
+            let area = m.work_area();
+            [
+                area.position.x,
+                area.position.y,
+                area.position.x + area.size.width as i32,
+                area.position.y + area.size.height as i32,
+            ]
+        })
+        .unwrap_or([0, 0, click_x + menu_w, click_y]);
+
+    let (x, y) = calculate_tray_menu_position(click_x, click_y, menu_w, menu_h, work_area);
+    let _ = window.set_position(PhysicalPosition::new(x, y));
+    let _ = app.emit_to(
+        "tray_menu",
+        "tray-menu-state",
+        TrayMenuState {
+            mapping_enabled: read_mapping_enabled(app),
+        },
+    );
+    let _ = window.show();
+    let _ = window.set_focus();
+}
+
+fn execute_action(app: &tauri::AppHandle, action: TrayAction) {
+    match action {
+        TrayAction::ShowMain => screenshot::show_main_window(app),
+        TrayAction::Capture => screenshot::start_capture(app),
+        TrayAction::QuickOcr => screenshot::start_quick_ocr_capture(app),
+        TrayAction::DelayedCapture => screenshot::start_delayed_capture(app, 3_000),
+        TrayAction::OpenHistory => screenshot::open_screenshot_history(app),
+        TrayAction::PinRecent => screenshot::pin_recent_screenshot(app),
+        TrayAction::ToggleLatestPin => screenshot::toggle_latest_pin(app),
+        TrayAction::ToggleAllPins => screenshot::toggle_all_pins(app),
+        TrayAction::RestorePinInteraction => screenshot::disable_all_pin_passthrough(app),
+        TrayAction::CloseAllPins => screenshot::close_all_pins(app),
+        TrayAction::ToggleMapping => {
+            let app = app.clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                let result = (|| {
+                    let state = app.try_state::<crate::AppState>().ok_or("应用尚未初始化")?;
+                    crate::key_mapping::toggle_from_tray(&app, &state)
+                })();
+                if let Err(error) = result {
+                    tracing::error!(%error, "Tray mapping toggle failed");
+                    screenshot::show_main_window(&app);
+                    if let Err(emit_error) = app.emit("key-mapping-error", error) {
+                        tracing::warn!(%emit_error);
+                    }
+                }
+            });
+        }
+        TrayAction::Quit => app.exit(0),
+    }
+}
+
+#[tauri::command]
+pub fn get_tray_menu_state(app: tauri::AppHandle) -> TrayMenuState {
+    TrayMenuState {
+        mapping_enabled: read_mapping_enabled(&app),
+    }
+}
+
+#[tauri::command]
+pub fn run_tray_menu_action(app: tauri::AppHandle, action: String) -> Result<(), String> {
+    let parsed = tray_action(&action).ok_or_else(|| format!("不支持的托盘操作：{action}"))?;
+    hide_menu_window(&app);
+    execute_action(&app, parsed);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn hide_tray_menu(app: tauri::AppHandle) {
+    hide_menu_window(&app);
+}
+
 pub fn setup(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
-    let show = MenuItemBuilder::with_id("show", "显示主窗口").build(app)?;
-    let capture = MenuItemBuilder::with_id("capture", "截图").build(app)?;
-    let quick_ocr = MenuItemBuilder::with_id("quick_ocr", "快速 OCR").build(app)?;
-    let delayed_capture =
-        MenuItemBuilder::with_id("delayed_capture", "延时截图（3 秒）").build(app)?;
-    let history = MenuItemBuilder::with_id("screenshot_history", "截图历史").build(app)?;
-    let pin_separator = PredefinedMenuItem::separator(app)?;
-    let pin_recent = MenuItemBuilder::with_id("pin_recent", "贴出最近截图").build(app)?;
-    let toggle_pin =
-        MenuItemBuilder::with_id("toggle_latest_pin", "显示/隐藏最近贴图").build(app)?;
-    let toggle_all_pins =
-        MenuItemBuilder::with_id("toggle_all_pins", "全部显隐贴图").build(app)?;
-    let restore_pin_interaction =
-        MenuItemBuilder::with_id("restore_pin_interaction", "取消贴图穿透").build(app)?;
-    let close_all_pins =
-        MenuItemBuilder::with_id("close_all_pins", "关闭全部贴图").build(app)?;
-    let mapping_separator = PredefinedMenuItem::separator(app)?;
-    let mapping = MenuItemBuilder::with_id("toggle_mapping", "停用映射草稿（需写入）").build(app)?;
-    app.manage(MappingMenu(mapping.clone()));
-    let quit_separator = PredefinedMenuItem::separator(app)?;
-    let quit = MenuItemBuilder::with_id("quit", "退出").build(app)?;
-    let menu = MenuBuilder::new(app)
-        .item(&show)
-        .item(&capture)
-        .item(&quick_ocr)
-        .item(&delayed_capture)
-        .item(&history)
-        .item(&pin_separator)
-        .item(&pin_recent)
-        .item(&toggle_pin)
-        .item(&toggle_all_pins)
-        .item(&restore_pin_interaction)
-        .item(&close_all_pins)
-        .item(&mapping_separator)
-        .item(&mapping)
-        .item(&quit_separator)
-        .item(&quit)
-        .build()?;
-    let icon = app
-        .default_window_icon()
-        .cloned()
+    if let Some(menu_window) = app.get_webview_window("tray_menu") {
+        let app_handle = app.handle().clone();
+        menu_window.on_window_event(move |event| {
+            if matches!(event, tauri::WindowEvent::Focused(false)) {
+                hide_menu_window(&app_handle);
+            }
+        });
+    }
+
+    let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/32x32.png"))
+        .ok()
+        .or_else(|| app.default_window_icon().cloned())
         .ok_or("tauri.conf.json 未配置默认窗口图标")?;
 
     TrayIconBuilder::new()
         .icon(icon)
         .tooltip("DockMapper — 任务栏工具")
-        .menu(&menu)
         .show_menu_on_left_click(false)
-        .on_menu_event(|app, event| match tray_action(event.id().as_ref()) {
-            Some(TrayAction::ShowMain) => screenshot::show_main_window(app),
-            Some(TrayAction::Capture) => screenshot::start_capture(app),
-            Some(TrayAction::QuickOcr) => screenshot::start_quick_ocr_capture(app),
-            Some(TrayAction::DelayedCapture) => screenshot::start_delayed_capture(app, 3_000),
-            Some(TrayAction::OpenHistory) => screenshot::open_screenshot_history(app),
-            Some(TrayAction::PinRecent) => screenshot::pin_recent_screenshot(app),
-            Some(TrayAction::ToggleLatestPin) => screenshot::toggle_latest_pin(app),
-            Some(TrayAction::ToggleAllPins) => screenshot::toggle_all_pins(app),
-            Some(TrayAction::RestorePinInteraction) => screenshot::disable_all_pin_passthrough(app),
-            Some(TrayAction::CloseAllPins) => screenshot::close_all_pins(app),
-            Some(TrayAction::ToggleMapping) => {
-                let app = app.clone();
-                tauri::async_runtime::spawn_blocking(move || {
-                    let result = (|| {
-                        let state = app.try_state::<crate::AppState>().ok_or("应用尚未初始化")?;
-                        crate::key_mapping::toggle_from_tray(&app, &state)
-                    })();
-                    if let Err(error) = result {
-                        tracing::error!(%error, "Tray mapping toggle failed");
-                        screenshot::show_main_window(&app);
-                        if let Err(emit_error) = app.emit("key-mapping-error", error) {
-                            tracing::warn!(%emit_error);
-                        }
-                    }
-                });
-            }
-            Some(TrayAction::Quit) => app.exit(0),
-            None => {}
-        })
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click {
-                button: MouseButton::Left,
+                button,
                 button_state: MouseButtonState::Up,
+                position,
                 ..
             } = event
             {
                 let app = tray.app_handle();
-                if let Some(window) = app.get_webview_window("main") {
-                    if window.is_visible().unwrap_or(false) {
-                        let _ = window.hide();
-                    } else {
-                        let _ = window.show();
-                        let _ = window.set_focus();
+                match button {
+                    MouseButton::Left => {
+                        hide_menu_window(app);
+                        if let Some(window) = app.get_webview_window("main") {
+                            if window.is_visible().unwrap_or(false) {
+                                let _ = window.hide();
+                            } else {
+                                let _ = window.show();
+                                let _ = window.set_focus();
+                            }
+                        }
                     }
+                    MouseButton::Right => {
+                        toggle_tray_menu(app, position);
+                    }
+                    _ => {}
                 }
             }
         })
@@ -192,5 +288,12 @@ mod tests {
             tray_action("toggle_mapping"),
             Some(TrayAction::ToggleMapping)
         );
+    }
+
+    #[test]
+    fn tray_menu_position_clamps_inside_monitor_work_area() {
+        let (x, y) = calculate_tray_menu_position(1900, 1060, 288, 360, [0, 0, 1920, 1040]);
+        assert_eq!(x, 1920 - 288 - 8);
+        assert_eq!(y, 1040 - 360 - 8);
     }
 }

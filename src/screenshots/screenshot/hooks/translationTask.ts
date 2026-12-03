@@ -111,7 +111,7 @@ export class TranslationTask {
       try {
         const config = await settings();
         if (generation !== this.generation) return;
-        const target = this.targetOverride ?? config.target;
+        const target = this.targetOverride ?? "zh";
         const { resolved, pending } = partitionGlossaryBlocks(
           blocks,
           target,
@@ -122,7 +122,7 @@ export class TranslationTask {
             ? await execute({
                 blocks: pending,
                 provider: config.provider,
-                source: config.source,
+                source: "auto",
                 target,
               })
             : [];
@@ -140,7 +140,7 @@ export class TranslationTask {
         this.publish({
           phase: "ready",
           target,
-          sourceLanguage: config.source,
+          sourceLanguage: "auto",
           visible: true,
           error: "",
           source,

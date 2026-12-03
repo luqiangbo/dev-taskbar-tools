@@ -13,7 +13,12 @@
     "createUpdaterArtifacts": true,
     "targets": ["nsis"],
     "resources": ["resources/ocr/*", "resources/runtime/*"],
-    "icon": ["icons/icon.ico"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico"
+    ],
     "windows": {
       "nsis": {
         "installMode": "currentUser",
@@ -55,6 +60,19 @@
         "url": "/key-visualizer.html",
         "width": 720,
         "height": 250,
+        "resizable": false,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "shadow": false,
+        "visible": false
+      },
+      {
+        "label": "tray_menu",
+        "url": "/tray-menu.html",
+        "width": 288,
+        "height": 360,
         "resizable": false,
         "decorations": false,
         "transparent": true,

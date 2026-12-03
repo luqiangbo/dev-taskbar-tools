@@ -51,6 +51,7 @@ export function useCaptureLoupe(options: Options) {
       buttons = 0;
     let point: { x: number; y: number } | null =
       lastPointerRef.current ?? options.initialPoint ?? null;
+    let pixelPoint: { x: number; y: number } | null = null;
     let disposed = false;
     sampleRef.current = null;
     setSample(null);
@@ -61,15 +62,25 @@ export function useCaptureLoupe(options: Options) {
     const flush = () => {
       frame = 0;
       const current = latest.current;
-      if (!current.enabled || !current.image || !context || !point) return;
-      const pixel = pickerPixel(
-        point.x,
-        point.y,
-        current.image.naturalWidth,
-        current.image.naturalHeight,
-        window.innerWidth,
-        window.innerHeight,
-      );
+      if (!current.enabled || !current.image || !context || (!point && !pixelPoint)) return;
+      const imageWidth = current.image.naturalWidth;
+      const imageHeight = current.image.naturalHeight;
+      if (imageWidth <= 0 || imageHeight <= 0) return;
+      const pixel =
+        pixelPoint ??
+        pickerPixel(
+          point!.x,
+          point!.y,
+          imageWidth,
+          imageHeight,
+          window.innerWidth,
+          window.innerHeight,
+        );
+      pixelPoint = pixel;
+      const anchor = point ?? {
+        x: ((pixel.x + 0.5) * window.innerWidth) / imageWidth,
+        y: ((pixel.y + 0.5) * window.innerHeight) / imageHeight,
+      };
       try {
         context.clearRect(0, 0, 1, 1);
         context.drawImage(current.image, pixel.x, pixel.y, 1, 1, 0, 0, 1, 1);
@@ -85,8 +96,8 @@ export function useCaptureLoupe(options: Options) {
             .join("")
             .toUpperCase(),
           ...calculatePickerPosition(
-            point.x,
-            point.y,
+            anchor.x,
+            anchor.y,
             window.innerWidth,
             window.innerHeight,
             UNIFIED_LOUPE_BOUNDS,
@@ -108,6 +119,7 @@ export function useCaptureLoupe(options: Options) {
       )
         return;
       point = { x: event.clientX, y: event.clientY };
+      pixelPoint = null;
       if (!frame) frame = requestAnimationFrame(flush);
     };
     const keydown = (event: KeyboardEvent) => {
@@ -146,13 +158,31 @@ export function useCaptureLoupe(options: Options) {
         event.preventDefault();
         event.stopImmediatePropagation();
         const step = event.shiftKey ? 10 : 1;
-        const base = point ?? lastPointerRef.current;
-        if (!base) return;
+        const image = current.image;
+        if (!image || image.naturalWidth <= 0 || image.naturalHeight <= 0) return;
+        const baseLogical = point ?? lastPointerRef.current;
+        const basePixel =
+          pixelPoint ??
+          (baseLogical
+            ? pickerPixel(
+                baseLogical.x,
+                baseLogical.y,
+                image.naturalWidth,
+                image.naturalHeight,
+                window.innerWidth,
+                window.innerHeight,
+              )
+            : null);
+        if (!basePixel) return;
         const dx = event.key === "ArrowLeft" ? -step : event.key === "ArrowRight" ? step : 0;
         const dy = event.key === "ArrowUp" ? -step : event.key === "ArrowDown" ? step : 0;
+        pixelPoint = {
+          x: Math.max(0, Math.min(image.naturalWidth - 1, basePixel.x + dx)),
+          y: Math.max(0, Math.min(image.naturalHeight - 1, basePixel.y + dy)),
+        };
         point = {
-          x: Math.max(0, Math.min(window.innerWidth - 1, base.x + dx)),
-          y: Math.max(0, Math.min(window.innerHeight - 1, base.y + dy)),
+          x: ((pixelPoint.x + 0.5) * window.innerWidth) / image.naturalWidth,
+          y: ((pixelPoint.y + 0.5) * window.innerHeight) / image.naturalHeight,
         };
         lastPointerRef.current = point;
         flush();

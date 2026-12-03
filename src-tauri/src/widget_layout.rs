@@ -142,9 +142,16 @@ impl WidgetLayoutController {
         now: Instant,
     ) -> Option<LayoutTarget> {
         if self.context != context {
+            let same_host_was_visible = self.last_target.is_some()
+                && !self.waiting
+                && self
+                    .context
+                    .as_ref()
+                    .zip(context.as_ref())
+                    .is_some_and(|(prev, next)| prev.host == next.host);
             self.context = context;
             self.last_target = None;
-            self.waiting = true;
+            self.waiting = !same_host_was_visible;
             self.failed_since = None;
             self.recovery_since = None;
         }
@@ -162,7 +169,7 @@ impl WidgetLayoutController {
                 self.last_target = Some(target);
                 Some(target)
             }
-            LayoutProbe::ProbeFailed => {
+            LayoutProbe::ProbeFailed | LayoutProbe::InsufficientSpace => {
                 self.recovery_since = None;
                 if let Some(target) = self.last_target {
                     let since = *self.failed_since.get_or_insert(now);
@@ -170,10 +177,6 @@ impl WidgetLayoutController {
                         return Some(target);
                     }
                 }
-                self.invalidate_target();
-                None
-            }
-            LayoutProbe::InsufficientSpace => {
                 self.invalidate_target();
                 None
             }
@@ -330,7 +333,7 @@ mod tests {
             .is_none());
     }
     #[test]
-    fn confirmed_shortage_hides_immediately_and_narrow_stable_space_restores_it() {
+    fn confirmed_shortage_hides_after_grace_and_narrow_stable_space_restores_it() {
         let now = Instant::now();
         let mut c = visible(now);
         assert!(c
@@ -339,19 +342,26 @@ mod tests {
                 LayoutProbe::InsufficientSpace,
                 now + Duration::from_secs(1)
             )
-            .is_none());
+            .is_some());
         assert!(c
             .resolve(
                 context(),
-                LayoutProbe::Ready(target()),
-                now + Duration::from_secs(2)
+                LayoutProbe::InsufficientSpace,
+                now + Duration::from_secs(3)
             )
             .is_none());
         assert!(c
             .resolve(
                 context(),
                 LayoutProbe::Ready(target()),
-                now + Duration::from_millis(2500)
+                now + Duration::from_secs(4)
+            )
+            .is_none());
+        assert!(c
+            .resolve(
+                context(),
+                LayoutProbe::Ready(target()),
+                now + Duration::from_millis(4500)
             )
             .is_some());
     }

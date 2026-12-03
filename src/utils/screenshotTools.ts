@@ -1,16 +1,16 @@
 export const SCREENSHOT_TOOL_IDS = [
+  "select",
   "rect",
   "arrow",
   "text",
   "mosaic",
+  "number",
+  "translate",
   "pen",
   "highlight",
-  "translate",
-  "number",
   "ellipse",
   "diamond",
   "eraser",
-  "select",
 ] as const;
 export type ScreenshotToolId = (typeof SCREENSHOT_TOOL_IDS)[number];
 export interface ScreenshotToolbarTool {

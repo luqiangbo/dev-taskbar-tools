@@ -40,16 +40,23 @@ export function MosaicDrawingLayer({
   if (!renderer.current) renderer.current = new MosaicRenderer();
   const frame = useRef<number | null>(null);
   const [drawing, setDrawing] = useState(false);
+  const drawingRef = useRef(false);
+  drawingRef.current = drawing;
 
   const cancel = () => {
     gesture.current.cancel();
     if (frame.current !== null) cancelAnimationFrame(frame.current);
     frame.current = null;
+    drawingRef.current = false;
     setDrawing(false);
   };
   useEffect(() => {
     const abort = (event: KeyboardEvent) => {
-      if (event.key === "Escape") cancel();
+      if (event.key === "Escape" && drawingRef.current) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        cancel();
+      }
     };
     window.addEventListener("keydown", abort, true);
     window.addEventListener("blur", cancel);

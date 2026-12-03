@@ -38,8 +38,13 @@ pub(super) fn validate_base_url(base_url: &str) -> Result<String, String> {
 
 pub(super) fn chat_completions_url(base_url: &str) -> String {
     let trimmed = base_url.trim().trim_end_matches('/');
-    if trimmed.to_ascii_lowercase().ends_with("/chat/completions") {
+    let lower = trimmed.to_ascii_lowercase();
+    if lower.ends_with("/chat/completions") {
         trimmed.to_string()
+    } else if lower == "https://generativelanguage.googleapis.com/v1beta"
+        || lower == "https://generativelanguage.googleapis.com/v1"
+    {
+        format!("{trimmed}/openai/chat/completions")
     } else {
         format!("{trimmed}/chat/completions")
     }
@@ -136,12 +141,7 @@ pub(super) fn parse_llm_batch_response(
     value: &Value,
     expected_ids: &[u32],
 ) -> Result<Vec<(u32, String, Option<String>)>, LlmBatchError> {
-    if let Some(error) = value.get("error") {
-        let message = error
-            .get("message")
-            .and_then(Value::as_str)
-            .unwrap_or("大模型接口返回错误");
-        let sanitized = message.chars().take(120).collect::<String>();
+    if let Some(sanitized) = super::providers::extract_openai_error_message(value) {
         return Err(LlmBatchError::Fatal(format!("大模型返回错误：{sanitized}")));
     }
     let content = message_content(value)

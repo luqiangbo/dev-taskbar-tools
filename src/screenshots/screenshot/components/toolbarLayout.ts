@@ -38,31 +38,47 @@ export function calculateToolbarLayout(
   primary: ToolbarSize,
   secondary?: ToolbarSize,
 ): ToolbarLayout {
-  const secondaryHeight = secondary ? TOOLBAR_GAP + secondary.height : 0;
-  const totalHeight = primary.height + secondaryHeight;
   const belowTop = selection.y + selection.height + SELECTION_GAP;
-  const aboveTop = selection.y - SELECTION_GAP - totalHeight;
-  const placement =
-    belowTop + totalHeight <= viewport.height - VIEWPORT_MARGIN || aboveTop < VIEWPORT_MARGIN
-      ? "below"
-      : "above";
-  const top = Math.min(
-    Math.max(VIEWPORT_MARGIN, placement === "below" ? belowTop : aboveTop),
-    Math.max(VIEWPORT_MARGIN, viewport.height - totalHeight - VIEWPORT_MARGIN),
+  const maxPrimaryTop = Math.max(
+    VIEWPORT_MARGIN,
+    viewport.height - primary.height - VIEWPORT_MARGIN,
+  );
+  const primaryFitsBelow = belowTop + primary.height <= viewport.height - VIEWPORT_MARGIN;
+  const abovePrimaryTop = selection.y - SELECTION_GAP - primary.height;
+  const placement: "above" | "below" =
+    primaryFitsBelow || abovePrimaryTop < VIEWPORT_MARGIN ? "below" : "above";
+  const primaryTop = Math.min(
+    Math.max(VIEWPORT_MARGIN, placement === "below" ? belowTop : abovePrimaryTop),
+    maxPrimaryTop,
   );
   const center = selection.x + selection.width / 2;
+  let secondaryPosition: ToolbarPosition | undefined;
+  if (secondary) {
+    const belowPrimaryTop = primaryTop + primary.height + TOOLBAR_GAP;
+    const aboveSecondaryTop = primaryTop - TOOLBAR_GAP - secondary.height;
+    const secondaryTop =
+      placement === "below"
+        ? belowPrimaryTop + secondary.height <= viewport.height - VIEWPORT_MARGIN
+          ? belowPrimaryTop
+          : Math.max(VIEWPORT_MARGIN, aboveSecondaryTop)
+        : aboveSecondaryTop >= VIEWPORT_MARGIN
+          ? aboveSecondaryTop
+          : Math.min(
+              Math.max(VIEWPORT_MARGIN, belowPrimaryTop),
+              Math.max(VIEWPORT_MARGIN, viewport.height - secondary.height - VIEWPORT_MARGIN),
+            );
+    secondaryPosition = {
+      left: centeredLeft(center, secondary.width, viewport.width),
+      top: secondaryTop,
+    };
+  }
   return {
     placement,
     primary: {
       left: centeredLeft(center, primary.width, viewport.width),
-      top,
+      top: primaryTop,
     },
-    secondary: secondary
-      ? {
-          left: centeredLeft(center, secondary.width, viewport.width),
-          top: top + primary.height + TOOLBAR_GAP,
-        }
-      : undefined,
+    secondary: secondaryPosition,
   };
 }
 

@@ -67,6 +67,7 @@ export default defineConfig(({ command }) => ({
       widget: "./src/widget-entry.tsx",
       "key-visualizer-effects": "./src/key-visualizer-effects-entry.tsx",
       "key-visualizer": "./src/key-visualizer-entry.tsx",
+      "tray-menu": "./src/tray-menu-entry.tsx",
     },
   },
   html: {
@@ -81,6 +82,7 @@ export default defineConfig(({ command }) => ({
       if (entryName === "screenshot") return "./screenshot.html";
       if (entryName === "history-preview") return "./history-preview.html";
       if (entryName === "pin") return "./pin.html";
+      if (entryName === "tray-menu") return "./tray-menu.html";
       return "./index.html";
     },
   },

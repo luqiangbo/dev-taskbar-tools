@@ -183,7 +183,7 @@ impl Default for WidgetConfig {
                     ..WidgetMetricConfig::default()
                 },
                 WidgetMetricConfig {
-                    pair_with: None,
+                    pair_with: Some(WidgetMetricKind::Memory),
                     row_layout: WidgetRowLayout::Single,
                     kind: WidgetMetricKind::Cpu,
                     enabled: true,
@@ -191,7 +191,7 @@ impl Default for WidgetConfig {
                     icon_style: WidgetIconStyle::Outline,
                 },
                 WidgetMetricConfig {
-                    pair_with: None,
+                    pair_with: Some(WidgetMetricKind::Cpu),
                     row_layout: WidgetRowLayout::Single,
                     kind: WidgetMetricKind::Memory,
                     enabled: true,

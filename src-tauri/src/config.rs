@@ -343,12 +343,10 @@ impl Default for ScreenshotConfig {
             capture_size_unit: CaptureSizeUnit::Px,
             text_font_favorites: [
                 "microsoft-yahei",
-                "simsun",
+                "segoe-ui",
+                "dengxian",
                 "simhei",
                 "kaiti",
-                "arial",
-                "segoe-ui",
-                "times-new-roman",
                 "consolas",
             ]
             .into_iter()
@@ -366,18 +364,18 @@ pub struct ScreenshotToolbarTool {
 
 pub fn default_screenshot_toolbar_tools() -> Vec<ScreenshotToolbarTool> {
     [
+        "select",
         "rect",
         "arrow",
         "text",
         "mosaic",
+        "number",
+        "translate",
         "pen",
         "highlight",
-        "translate",
-        "number",
         "ellipse",
         "diamond",
         "eraser",
-        "select",
     ]
     .into_iter()
     .enumerate()
@@ -431,7 +429,7 @@ mod screenshot_toolbar_tests {
             .toolbar_tools
             .iter()
             .all(|t| t.id != "spotlight" && t.id != "magnifier" && t.id != "line"));
-        assert_eq!(config.toolbar_tools[0].id, "rect");
+        assert_eq!(config.toolbar_tools[0].id, "select");
     }
     #[test]
     fn wheel_width_seven_survives_normalization_and_reopening() {
@@ -480,15 +478,23 @@ mod screenshot_toolbar_tests {
                 .map(|tool| tool.id.as_str())
                 .collect::<Vec<_>>(),
             vec![
+                "select",
                 "rect",
                 "arrow",
                 "text",
                 "mosaic",
-                "pen",
-                "highlight",
+                "number",
                 "translate"
             ]
         );
+    }
+    #[test]
+    fn default_config_includes_left_alt_to_left_ctrl_mapping() {
+        let config = AppConfig::default();
+        assert_eq!(config.key_mappings.len(), 1);
+        assert_eq!(config.key_mappings[0].source_key, crate::key_types::KeyCode::Alt);
+        assert_eq!(config.key_mappings[0].target_key, crate::key_types::KeyCode::ControlLeft);
+        assert!(config.key_mappings[0].enabled);
     }
     #[test]
     fn tool_order_and_visibility_survive_save_and_read() {
@@ -707,12 +713,21 @@ impl Default for AnnotationOutlineConfig {
     }
 }
 
+pub fn default_key_mappings() -> Vec<KeyMapping> {
+    vec![KeyMapping {
+        id: "default-alt-to-ctrl".into(),
+        source_key: crate::key_types::KeyCode::Alt,
+        target_key: crate::key_types::KeyCode::ControlLeft,
+        enabled: true,
+    }]
+}
+
 impl Default for AppConfig {
     fn default() -> Self {
         Self {
             settings_reset_revision: 0,
             ui_font: String::new(),
-            key_mappings: Vec::new(),
+            key_mappings: default_key_mappings(),
             key_mapping_runtime_version: 1,
             key_mapping_enabled: true,
             installation_id: None,

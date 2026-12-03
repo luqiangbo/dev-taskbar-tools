@@ -11,10 +11,10 @@ use windows::Win32::Foundation::{HWND, LPARAM, RECT};
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumChildWindows, FindWindowA, GetClassNameA, GetClientRect, GetParent, GetWindowLongPtrW,
     GetWindowRect, IsWindowVisible, SetParent, SetWindowLongPtrW, SetWindowPos, ShowWindow,
-    GWL_EXSTYLE, GWL_STYLE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
-    SW_HIDE, SW_SHOWNOACTIVATE, WS_BORDER, WS_CAPTION, WS_CHILD, WS_DLGFRAME, WS_EX_CLIENTEDGE,
-    WS_EX_DLGMODALFRAME, WS_EX_STATICEDGE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_EX_WINDOWEDGE,
-    WS_POPUP, WS_THICKFRAME, WS_VISIBLE,
+    GWL_EXSTYLE, GWL_STYLE, HWND_TOP, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    SWP_NOZORDER, SW_HIDE, SW_SHOWNOACTIVATE, WS_BORDER, WS_CAPTION, WS_CHILD, WS_DLGFRAME,
+    WS_EX_CLIENTEDGE, WS_EX_DLGMODALFRAME, WS_EX_STATICEDGE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+    WS_EX_WINDOWEDGE, WS_POPUP, WS_THICKFRAME, WS_VISIBLE,
 };
 
 struct DescendantSearch {
@@ -63,7 +63,10 @@ unsafe fn bounds(hwnd: HWND) -> Option<[i32; 4]> {
     (r.right > r.left && r.bottom > r.top).then_some([r.left, r.top, r.right, r.bottom])
 }
 fn rect_matches_target(r: [i32; 4], left: i32, top: i32, width: i32, height: i32) -> bool {
-    r[0] == left && r[1] == top && r[2] - r[0] == width && r[3] - r[1] == height
+    (r[0] - left).abs() <= 2
+        && (r[1] - top).abs() <= 2
+        && ((r[2] - r[0]) - width).abs() <= 2
+        && ((r[3] - r[1]) - height).abs() <= 2
 }
 fn embedded_window_styles(style: isize, ex_style: isize) -> (isize, isize) {
     let frame = WS_POPUP.0 | WS_CAPTION.0 | WS_BORDER.0 | WS_DLGFRAME.0 | WS_THICKFRAME.0;
@@ -132,25 +135,37 @@ unsafe fn apply(
     let width = (t.width * scale).round() as i32;
     let height = (t.height * scale).round() as i32;
     if !bounds(hwnd).is_some_and(|r| rect_matches_target(r, left, top, width, height)) {
-        // Move and resize together in physical child coordinates so expanding
-        // at the old position cannot briefly cross the safe slot boundary.
+        // Move and resize together in physical child coordinates and raise to HWND_TOP
+        // so Windows 11 XAML taskbar layers cannot occlude the embedded widget.
         SetWindowPos(
             hwnd,
-            None,
+            Some(HWND_TOP),
             left - context.bounds[0],
             top - context.bounds[1],
             width,
             height,
-            SWP_NOACTIVATE | SWP_NOZORDER,
+            SWP_NOACTIVATE,
         )
         .map_err(|e| format!("挂件位置或尺寸调整失败：{e}"))?;
+    } else {
+        let _ = SetWindowPos(
+            hwnd,
+            Some(HWND_TOP),
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+        );
     }
     if !bounds(hwnd).is_some_and(|r| rect_matches_target(r, left, top, width, height)) {
         return Err("挂件位置校验失败，将重试布局".into());
     }
     let mut client = RECT::default();
     GetClientRect(hwnd, &mut client).map_err(|e| format!("挂件可用区域读取失败：{e}"))?;
-    if client.right - client.left != width || client.bottom - client.top != height {
+    if ((client.right - client.left) - width).abs() > 2
+        || ((client.bottom - client.top) - height).abs() > 2
+    {
         return Err("挂件可用区域与布局尺寸不一致，将重试布局".into());
     }
     if GetWindowLongPtrW(hwnd, GWL_STYLE) & WS_VISIBLE.0 as isize == 0 {

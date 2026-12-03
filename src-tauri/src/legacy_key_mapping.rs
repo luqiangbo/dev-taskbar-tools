@@ -471,6 +471,7 @@ mod tests {
         let root = root();
         let path = root.join("config.json");
         let mut config = config::AppConfig::default();
+        config.key_mappings.clear();
         config.key_mapping_runtime_version = 0;
         config.key_mappings.push(crate::KeyMapping {
             id: "old".into(),
@@ -601,6 +602,7 @@ mod tests {
         let path = root.join("config.json");
         let token = root.join("install.token");
         let mut config = config::AppConfig::default();
+        config.key_mappings.clear();
         config.key_mapping_enabled = false;
         config.key_mappings.push(crate::KeyMapping {
             id: "runtime".into(),
@@ -633,6 +635,7 @@ mod tests {
         let root = root();
         let path = root.join("config.json");
         let mut config = config::AppConfig::default();
+        config.key_mappings.clear();
         config.key_mappings.push(crate::KeyMapping {
             id: "r1".into(),
             source_key: crate::KeyCode::CapsLock,
@@ -675,6 +678,7 @@ mod tests {
         let root = root();
         let path = root.join("config.json");
         let mut config = config::AppConfig::default();
+        config.key_mappings.clear();
         config.key_mappings.push(crate::KeyMapping {
             id: "r1".into(),
             source_key: crate::KeyCode::KeyA,

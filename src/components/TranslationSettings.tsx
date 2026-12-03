@@ -25,16 +25,14 @@ import { useEffect, useRef, useState } from "react";
 import { Alert, App, Button, Card, Form, Input, Modal, Select, Spin, Tag } from "antd";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { usePageActive } from "./PageActivity";
-import { useQueuedAutosave } from "../hooks/useQueuedAutosave";
-import { takeDetachedAutosaveError, waitForPendingAutosave } from "../hooks/queuedAutosave";
 import {
   translationApi,
   settingsDraft,
   translationSettingsError,
   translationProviderLabel,
   OPENAI_PRESETS,
-  SOURCE_LANGUAGES,
   TARGET_LANGUAGES,
+  type TargetLanguage,
   type TranslationSettings as Settings,
   type TranslationSettingsDraft,
 } from "../api/translation";
@@ -45,9 +43,6 @@ export default function TranslationSettings() {
   const [saved, setSaved] = useState<Settings | null>(null);
   const [draft, setDraft] = useState<TranslationSettingsDraft | null>(null);
   const [loadError, setLoadError] = useState("");
-  const [saveError, setSaveError] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [dirty, setDirty] = useState(false);
   const [editing, setEditing] = useState(false);
   const [credentialSaving, setCredentialSaving] = useState(false);
   const [resetting, setResetting] = useState(false);
@@ -61,43 +56,22 @@ export default function TranslationSettings() {
   const [linkError, setLinkError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [testText, setTestText] = useState(DEFAULT_TRIAL_TEXT);
-  const [trialTarget, setTrialTarget] = useState<TranslationSettingsDraft["target"] | null>(null);
+  const [trialTarget, setTrialTarget] = useState<TargetLanguage>("zh");
   const [trialState, setTrialState] = useState(EMPTY_TRIAL);
   const trialRef = useRef<TranslationTrial | null>(null);
   if (!trialRef.current) trialRef.current = new TranslationTrial(setTrialState);
   const trial = trialRef.current;
-  const { schedule } = useQueuedAutosave({
-    key: "translation-settings",
-    delayMs: 600,
-    save: (patch: Partial<TranslationSettingsDraft>) => saveTranslationSettingsPatch(patch),
-    onSavingChange: setSaving,
-    onSuccess: (result, { latest }) => {
-      setSaved(result);
-      if (latest) {
-        setDirty(false);
-        setSaveError("");
-      }
-    },
-    onError: (error, { latest }) => {
-      if (latest) setSaveError(String(error));
-    },
-    onDetachedError: (error) =>
-      notification.error({ message: "翻译设置未保存", description: String(error) }),
-  });
   useEffect(() => {
     if (!active || saved) return;
     let disposed = false;
     setLoadError("");
     void (async () => {
-      await waitForPendingAutosave("translation-settings");
-      const error = takeDetachedAutosaveError("translation-settings");
       const result = await translationApi.settings();
       if (disposed) return;
       setSaved(result);
       setDraft(settingsDraft(result));
-      setTrialTarget(null);
+      setTrialTarget("zh");
       setEditing(!translationConfigured(result));
-      if (error) setSaveError(`上次翻译设置未保存：${String(error)}`);
     })().catch((error) => {
       if (!disposed) setLoadError(String(error));
     });
@@ -114,21 +88,7 @@ export default function TranslationSettings() {
     const next = { ...draft, ...patch };
     trial.invalidate();
     setDraft(next);
-    const isPreferencePatch =
-      patch.source !== undefined ||
-      patch.target !== undefined;
-    if (isPreferencePatch) {
-      setDirty(true);
-      setSaveError("");
-      schedule(
-        {
-          source: next.source,
-          target: next.target,
-        },
-      );
-    } else {
-      setCredentialError("");
-    }
+    setCredentialError("");
   };
   const saveCredentials = async () => {
     if (!draft || operationPending.current) return;
@@ -167,14 +127,13 @@ export default function TranslationSettings() {
     operationPending.current = true;
     setResetting(true);
     setCredentialError("");
-    setSaveError("");
     trial.invalidate();
     try {
       const result = await translationApi.reset();
       drafts.current = {};
       setSaved(result);
       setDraft(settingsDraft(result));
-      setTrialTarget(null);
+      setTrialTarget("zh");
       setEditing(true);
       notification.success({ message: "翻译配置已重置", description: "可重新选择模型并填写 Key。" });
     } catch (error) {
@@ -258,7 +217,7 @@ export default function TranslationSettings() {
   const test = () => {
     if (draft && !operationPending.current)
       trial.run(
-        { ...draft, source: "auto", target: trialTarget ?? draft.target },
+        { ...draft, source: "auto", target: trialTarget },
         testText,
         translationApi.test,
       );
@@ -328,11 +287,11 @@ export default function TranslationSettings() {
           saved.openaiBaseUrl?.trim() && saved.openaiModel?.trim() && saved.openaiKeyConfigured,
         )
       : saved.deeplKeyConfigured;
-  const activeTarget = trialTarget ?? draft.target;
+  const activeTarget = trialTarget;
   const settingsError = translationSettingsError(draft);
   const testError = trialValidation({ ...draft, source: "auto", target: activeTarget }, testText);
   const guide = resolveTranslationGuide(draft);
-  const changeTrialTarget = (target: TranslationSettingsDraft["target"]) => {
+  const changeTrialTarget = (target: TargetLanguage) => {
     trial.invalidate();
     setTrialTarget(target);
   };
@@ -350,13 +309,6 @@ export default function TranslationSettings() {
       label: item.label,
     })),
   }));
-  const savedLabel = saving
-    ? "正在保存…"
-    : saveError
-      ? "保存失败"
-      : dirty
-        ? "等待保存…"
-        : "已自动保存";
   const applyUrl = guide.keyUrl;
   return (
     <div className={styles.page}>
@@ -794,72 +746,25 @@ export default function TranslationSettings() {
         <Card
           size="small"
           className={`${styles.card} ${styles.languageConfig}`}
-          title="默认语言与术语表"
-          aria-label="默认语言设置"
-          extra={
-            <span className={styles.saveStatus} role="status" data-error={Boolean(saveError)}>
-              {savedLabel}
-            </span>
-          }
+          title="自定义术语表"
+          aria-label="自定义术语表"
         >
           <Form layout="horizontal" size="small" className={styles.form}>
-            <div className={styles.languageGrid}>
-              <Form.Item label="源语言">
-                <Select
-                  aria-label="默认源语言"
-                  value={draft.source}
-                  options={SOURCE_LANGUAGES}
-                  onChange={(source) => change({ source })}
-                />
-              </Form.Item>
-              <Form.Item label="目标语言">
-                <Select
-                  aria-label="默认目标语言"
-                  value={draft.target}
-                  options={TARGET_LANGUAGES}
-                  onChange={(target) => change({ target })}
-                />
-              </Form.Item>
-            </div>
-            <Form.Item
-              label="自定义术语表"
-              style={{ marginTop: 10, marginBottom: 0 }}
-            >
+            <Form.Item style={{ marginBottom: 0 }}>
               <CustomGlossaryEditor
                 value={saved.customGlossary ?? ""}
-                onSave={async customGlossary => {
-                  const result = await saveTranslationSettingsPatch({customGlossary});
+                onSave={async (customGlossary) => {
+                  const result = await saveTranslationSettingsPatch({ customGlossary });
                   trial.invalidate();
                   setSaved(result);
-                  setDraft(current => current && ({...current, customGlossary: result.customGlossary}));
+                  setDraft(
+                    (current) =>
+                      current && { ...current, customGlossary: result.customGlossary },
+                  );
                 }}
               />
             </Form.Item>
           </Form>
-          {saveError && (
-            <Alert
-              type="error"
-              showIcon
-              message="设置未保存"
-              description={saveError}
-              action={
-                <Button
-                  size="small"
-                  onClick={() =>
-                    schedule(
-                      {
-                        source: draft.source,
-                        target: draft.target,
-                      },
-                      0,
-                    )
-                  }
-                >
-                  重试
-                </Button>
-              }
-            />
-          )}
         </Card>
       </div>
       <Modal

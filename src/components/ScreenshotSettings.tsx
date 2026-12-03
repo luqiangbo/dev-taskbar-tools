@@ -435,7 +435,23 @@ function ScreenshotSettings({
           </Form.Item>
           <Form.Item
             name="text_font_favorites"
-            label="截图常用字体（最多 10 个）"
+            label={
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+                <span>截图常用字体（最多 10 个）</span>
+                <Button
+                  type="link"
+                  size="small"
+                  style={{ padding: 0, height: "auto" }}
+                  onClick={() => {
+                    const next = [...DEFAULT_FONT_FAVORITES];
+                    form.setFieldValue("text_font_favorites", next);
+                    scheduleSave({ ...form.getFieldsValue(true), text_font_favorites: next });
+                  }}
+                >
+                  恢复默认
+                </Button>
+              </span>
+            }
             initialValue={DEFAULT_FONT_FAVORITES}
             extra="优先使用本机已安装字体；未安装的字体会由系统回退显示。"
           >

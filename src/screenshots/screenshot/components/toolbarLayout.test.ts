@@ -45,7 +45,25 @@ describe("floating toolbar layout", () => {
     expect(right.primary.left).toBe(592);
   });
 
-  it("moves both bars above when the space below is insufficient", () => {
+  it("keeps primary bar anchored below when primary fits and flips secondary above instead of jumping", () => {
+    const withoutSecondary = calculateToolbarLayout(
+      { x: 200, y: 560, width: 400, height: 170 },
+      viewport,
+      { width: 500, height: 40 },
+    );
+    const withSecondary = calculateToolbarLayout(
+      { x: 200, y: 560, width: 400, height: 170 },
+      viewport,
+      { width: 500, height: 40 },
+      { width: 300, height: 34 },
+    );
+    expect(withoutSecondary.placement).toBe("below");
+    expect(withSecondary.placement).toBe("below");
+    expect(withSecondary.primary.top).toBe(withoutSecondary.primary.top);
+    expect(withSecondary.secondary!.top).toBeLessThan(withSecondary.primary.top);
+  });
+
+  it("moves both bars above when even primary cannot fit below", () => {
     const layout = calculateToolbarLayout(
       { x: 200, y: 600, width: 400, height: 170 },
       viewport,
@@ -53,8 +71,8 @@ describe("floating toolbar layout", () => {
       { width: 300, height: 34 },
     );
     expect(layout.placement).toBe("above");
-    expect(layout.primary.top).toBe(508);
-    expect(layout.secondary?.top).toBe(554);
+    expect(layout.primary.top).toBe(548);
+    expect(layout.secondary?.top).toBe(508);
   });
 
   it("uses compact mode for small or overflowing viewports", () => {

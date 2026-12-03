@@ -474,6 +474,7 @@ mod display_tests {
     #[test]
     fn right_alt_round_trips_separately_from_left_alt_and_legacy_altgr() {
         let mut config = crate::config::AppConfig::default();
+        config.key_mappings.clear();
         config.key_mappings.push(KeyMapping {
             id: "right-alt".into(),
             source_key: KeyCode::AltRight,

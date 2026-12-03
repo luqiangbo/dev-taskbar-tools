@@ -102,6 +102,9 @@ export const IPC_COMMAND_NAMES = [
   "retry_key_visualizer",
   "get_minimize_to_tray",
   "set_minimize_to_tray",
+  "get_tray_menu_state",
+  "run_tray_menu_action",
+  "hide_tray_menu",
 ] as const satisfies readonly CommandName[];
 
 type MissingTypedCommand = Exclude<CommandName, (typeof IPC_COMMAND_NAMES)[number]>;

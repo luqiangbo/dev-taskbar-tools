@@ -621,6 +621,12 @@
           "markdownDescription": "Enables the get_translation_settings command without any pre-configured scope."
         },
         {
+          "description": "Enables the get_tray_menu_state command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-tray-menu-state",
+          "markdownDescription": "Enables the get_tray_menu_state command without any pre-configured scope."
+        },
+        {
           "description": "Enables the get_ui_font command without any pre-configured scope.",
           "type": "string",
           "const": "allow-get-ui-font",
@@ -631,6 +637,12 @@
           "type": "string",
           "const": "allow-get-widget-config",
           "markdownDescription": "Enables the get_widget_config command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the hide_tray_menu command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-hide-tray-menu",
+          "markdownDescription": "Enables the hide_tray_menu command without any pre-configured scope."
         },
         {
           "description": "Enables the initialize_defaults command without any pre-configured scope.",
@@ -787,6 +799,12 @@
           "type": "string",
           "const": "allow-retry-key-visualizer",
           "markdownDescription": "Enables the retry_key_visualizer command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the run_tray_menu_action command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-run-tray-menu-action",
+          "markdownDescription": "Enables the run_tray_menu_action command without any pre-configured scope."
         },
         {
           "description": "Enables the save_image command without any pre-configured scope.",
@@ -1233,6 +1251,12 @@
           "markdownDescription": "Denies the get_translation_settings command without any pre-configured scope."
         },
         {
+          "description": "Denies the get_tray_menu_state command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-tray-menu-state",
+          "markdownDescription": "Denies the get_tray_menu_state command without any pre-configured scope."
+        },
+        {
           "description": "Denies the get_ui_font command without any pre-configured scope.",
           "type": "string",
           "const": "deny-get-ui-font",
@@ -1243,6 +1267,12 @@
           "type": "string",
           "const": "deny-get-widget-config",
           "markdownDescription": "Denies the get_widget_config command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the hide_tray_menu command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-hide-tray-menu",
+          "markdownDescription": "Denies the hide_tray_menu command without any pre-configured scope."
         },
         {
           "description": "Denies the initialize_defaults command without any pre-configured scope.",
@@ -1399,6 +1429,12 @@
           "type": "string",
           "const": "deny-retry-key-visualizer",
           "markdownDescription": "Denies the retry_key_visualizer command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the run_tray_menu_action command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-run-tray-menu-action",
+          "markdownDescription": "Denies the run_tray_menu_action command without any pre-configured scope."
         },
         {
           "description": "Denies the save_image command without any pre-configured scope.",

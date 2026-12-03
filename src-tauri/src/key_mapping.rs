@@ -329,6 +329,7 @@ mod tests {
     #[test]
     fn applied_rules_and_new_drafts_have_independent_state() {
         let mut config = config::AppConfig::default();
+        config.key_mappings.clear();
         let mut preview = Preview { present: false, value: None, rules: vec![], parse_error: None, waiting_restart: false };
         assert!(!draft_pending(&config, &preview).unwrap());
         config.key_mappings.push(KeyMapping { id: "a".into(), source_key: crate::KeyCode::KeyA, target_key: crate::KeyCode::KeyB, enabled: true });

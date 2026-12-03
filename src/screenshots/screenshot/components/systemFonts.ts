@@ -2,12 +2,10 @@ import fonts from "./systemFonts.json";
 export const SYSTEM_FONTS = fonts;
 export const DEFAULT_FONT_FAVORITES = [
   "microsoft-yahei",
-  "simsun",
+  "segoe-ui",
+  "dengxian",
   "simhei",
   "kaiti",
-  "arial",
-  "segoe-ui",
-  "times-new-roman",
   "consolas",
 ];
 export function normalizeFontFavorites(values?: readonly string[]): string[] {

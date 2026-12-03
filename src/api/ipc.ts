@@ -211,6 +211,9 @@ interface CommandContract {
     args: { id: string; request: PinWindowGeometryRequest };
     result: PinWindowGeometry;
   };
+  get_tray_menu_state: { args: undefined; result: { mappingEnabled: boolean } };
+  run_tray_menu_action: { args: { action: string }; result: void };
+  hide_tray_menu: { args: undefined; result: void };
 }
 
 export type CommandName = keyof CommandContract;

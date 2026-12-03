@@ -99,6 +99,9 @@
     "restore_closed_pin",
     "get_pin_restore_error",
     "query_capture_elements",
-    "update_capture_preferences"
+    "update_capture_preferences",
+    "get_tray_menu_state",
+    "run_tray_menu_action",
+    "hide_tray_menu"
   ]
 }

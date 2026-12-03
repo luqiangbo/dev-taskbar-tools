@@ -132,7 +132,7 @@ pub fn start_sys_monitor(app: AppHandle) -> Result<(), String> {
             );
             metrics.record(sample_started.elapsed());
             let interval = if widget_visible {
-                Duration::from_millis(500)
+                Duration::from_secs(u64::from(current.interval_secs.max(1)))
             } else if main_visible {
                 Duration::from_secs(1)
             } else {

@@ -4,14 +4,31 @@ import { invokeCommand } from "../api/ipc";
 import { errorMessage } from "../api/commands";
 import { createSettingsReset } from "./settingsResetFlow";
 
+function isDevServerRuntime() {
+  return (
+    typeof window !== "undefined" &&
+    window.location.protocol === "http:" &&
+    (window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost") &&
+    Boolean(window.location.port)
+  );
+}
+
 export default function ResetSettings() {
   const { modal, notification } = AntApp.useApp();
   const show = () => {
     let committed = false;
+    const restart = async () => {
+      if (isDevServerRuntime()) {
+        throw new Error(
+          "开发模式下自动重启会关闭前端开发服务器导致页面加载失败，设置已保存，请关闭窗口后重新运行 pnpm tauri dev",
+        );
+      }
+      await relaunch();
+    };
     const reset = createSettingsReset(async () => {
       await invokeCommand("reset_app_settings");
       committed = true;
-    }, relaunch);
+    }, restart);
     const dialog = modal.confirm({
       title: "恢复默认设置并重启？",
       content: (

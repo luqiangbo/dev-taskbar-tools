@@ -8,22 +8,22 @@ import {
 } from "./screenshotTools";
 
 describe("常用截图工具", () => {
-  it("默认按高频优先顺序显示七个常用工具，其余折叠到更多", () => {
+  it("默认按高频优先顺序显示七个常用工具（首位为选择），其余折叠到更多", () => {
     expect(screenshotToolbarGroups().main).toEqual([
+      "select",
       "rect",
       "arrow",
       "text",
       "mosaic",
-      "pen",
-      "highlight",
+      "number",
       "translate",
     ]);
     expect(screenshotToolbarGroups().more).toEqual([
-      "number",
+      "pen",
+      "highlight",
       "ellipse",
       "diamond",
       "eraser",
-      "select",
     ]);
     expect(normalizeScreenshotTools()).toHaveLength(defaultScreenshotTools().length);
   });
@@ -39,12 +39,12 @@ describe("常用截图工具", () => {
     expect(screenshotToolbarGroups(next).main[0]).toBe("ellipse");
     expect(screenshotToolbarGroups(next).main).not.toContain("rect");
     expect(screenshotToolbarGroups(next).more).toContain("rect");
-    expect(tools[0].id).toBe("rect");
+    expect(tools[0].id).toBe("select");
   });
   it("相同位置不写新顺序，非法与重复工具被剔除，缺少项补齐", () => {
     const tools = defaultScreenshotTools();
-    expect(moveScreenshotTool(tools, "rect", 0)).toBe(tools);
-    expect(moveScreenshotTool(tools, "rect", -1)).toBe(tools);
+    expect(moveScreenshotTool(tools, "select", 0)).toBe(tools);
+    expect(moveScreenshotTool(tools, "select", -1)).toBe(tools);
     const next = normalizeScreenshotTools([
       { id: "pen", visible: false },
       { id: "pen", visible: true },

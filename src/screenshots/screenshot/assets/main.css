@@ -554,18 +554,22 @@ body,
 }
 
 .tb-btn.ant-btn.is-confirm {
-  background: transparent !important;
+  background: transparent;
   color: var(--screenshot-accent-ink);
 }
 
-.tb-btn.ant-btn.is-confirm:not(:disabled):hover,
+.tb-btn.ant-btn.is-confirm:not(:disabled):hover {
+  background: var(--screenshot-accent-soft);
+  color: #fff;
+}
+
 .tb-btn.ant-btn.is-confirm:not(:disabled):active {
-  background: transparent !important;
+  background: color-mix(in srgb, var(--screenshot-accent-soft) 140%, rgba(255, 255, 255, 0.12));
   color: #fff;
 }
 
 .tb-btn.ant-btn.is-confirm:focus-visible {
-  background: transparent !important;
+  background: var(--screenshot-accent-soft);
   outline: 2px solid color-mix(in srgb, var(--screenshot-accent-ink) 75%, transparent);
   outline-offset: 1px;
 }

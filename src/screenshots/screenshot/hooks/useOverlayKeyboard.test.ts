@@ -142,10 +142,11 @@ describe("截图宿主快捷键", () => {
     };
     expect(consumeEscapeForArrow(secondEscape, cancelArrow)).toBe(false);
     expect(secondEscape.preventDefault).not.toHaveBeenCalled();
-    expect(overlayKeyAction(event("Escape"), options)).toBe("cancel");
+    expect(overlayKeyAction(event("Escape"), options)).toBe("exit-tool");
+    expect(overlayKeyAction(event("Escape"), { ...options, tool: "select" })).toBe("cancel");
   });
 
-  it("二维码或 OCR 临时面板打开时 Esc 优先关闭面板，再按 Esc 才退出截图", () => {
+  it("二维码或 OCR 临时面板打开时 Esc 优先关闭面板，再按 Esc 退出工具或截图", () => {
     let panelOpen = true;
     const dismissTransientPanel = vi.fn(() => {
       if (!panelOpen) return false;
@@ -168,6 +169,8 @@ describe("截图宿主快捷键", () => {
     };
     expect(consumeEscapeForTransientPanel(secondEscape, dismissTransientPanel)).toBe(false);
     expect(secondEscape.preventDefault).not.toHaveBeenCalled();
-    expect(overlayKeyAction(event("Escape"), options)).toBe("cancel");
+    expect(overlayKeyAction(event("Escape"), options)).toBe("exit-tool");
+    expect(overlayKeyAction(event("Escape"), { ...options, tool: "picker" })).toBe("exit-picker");
+    expect(overlayKeyAction(event("Escape"), { ...options, tool: "select" })).toBe("cancel");
   });
 });
