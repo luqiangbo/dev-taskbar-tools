@@ -231,15 +231,28 @@ jobs:
 
           $wingetCreate = "$env:TEMP\wingetcreate.exe"
           Invoke-WebRequest `
-            -Uri "https://github.com/microsoft/winget-create/releases/download/v1.12.13.0/wingetcreate.exe" `
+            -Uri "https://github.com/microsoft/winget-create/releases/download/v1.28.1.0/wingetcreate.exe" `
             -OutFile $wingetCreate
 
           $manifestRoot = Join-Path $PWD "manifests"
-          & $wingetCreate update luqiangbo.DockMapper `
-            --out $manifestRoot `
-            --urls $installerUrl `
-            --version $env:VERSION
-          if ($LASTEXITCODE -ne 0) { throw "Winget manifest generation failed: $LASTEXITCODE" }
+          $maxAttempts = 3
+          for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
+            if (Test-Path $manifestRoot) {
+              Remove-Item $manifestRoot -Recurse -Force
+            }
+            & $wingetCreate update luqiangbo.DockMapper `
+              --token $env:WINGET_CREATE_GITHUB_TOKEN `
+              --out $manifestRoot `
+              --urls $installerUrl `
+              --version $env:VERSION
+            if ($LASTEXITCODE -eq 0) { break }
+            if ($attempt -eq $maxAttempts) {
+              throw "Winget manifest generation failed after $maxAttempts attempts: $LASTEXITCODE"
+            }
+            $delaySeconds = 15 * $attempt
+            Write-Warning "Winget manifest generation failed (exit $LASTEXITCODE); retrying in ${delaySeconds}s ($attempt/$maxAttempts)..."
+            Start-Sleep -Seconds $delaySeconds
+          }
 
           $installerManifests = @(Get-ChildItem $manifestRoot -Recurse -Filter "*.installer.yaml")
           if ($installerManifests.Count -ne 1) {
@@ -268,8 +281,17 @@ jobs:
           $manifestDirectory = $installerManifest.Directory.FullName
           node .github/scripts/winget-fork.mjs
           if ($LASTEXITCODE -ne 0) { throw "Winget fork synchronization failed; see the API error above" }
-          & $wingetCreate submit `
-            --no-open `
-            --prtitle "New version: luqiangbo.DockMapper version $env:VERSION" `
-            $manifestDirectory
-          if ($LASTEXITCODE -ne 0) { throw "Winget manifest submission failed: $LASTEXITCODE" }
+          for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
+            & $wingetCreate submit `
+              --token $env:WINGET_CREATE_GITHUB_TOKEN `
+              --no-open `
+              --prtitle "New version: luqiangbo.DockMapper version $env:VERSION" `
+              $manifestDirectory
+            if ($LASTEXITCODE -eq 0) { break }
+            if ($attempt -eq $maxAttempts) {
+              throw "Winget manifest submission failed after $maxAttempts attempts: $LASTEXITCODE"
+            }
+            $delaySeconds = 15 * $attempt
+            Write-Warning "Winget manifest submission failed (exit $LASTEXITCODE); retrying in ${delaySeconds}s ($attempt/$maxAttempts)..."
+            Start-Sleep -Seconds $delaySeconds
+          }
