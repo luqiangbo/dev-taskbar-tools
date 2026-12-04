@@ -333,16 +333,16 @@ body,
   align-items: center;
   width: max-content;
   max-width: calc(100vw - 16px);
-  height: 34px;
-  padding: 2px 3px;
-  border: 1px solid var(--screenshot-glass-border);
-  border-radius: 6px;
-  background: var(--screenshot-glass);
+  height: 28px;
+  padding: 2px 5px;
+  border: 1px solid var(--screenshot-glass-border, rgba(255, 255, 255, 0.14));
+  border-radius: 7px;
+  background: var(--screenshot-glass, rgba(18, 22, 30, 0.84));
   backdrop-filter: blur(12px);
-  color: var(--screenshot-on-glass);
+  color: var(--screenshot-on-glass, #f1f4f8);
   font-size: 11px;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  box-shadow: var(--screenshot-shadow);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.24);
 }
 
 .selection-size-panel label {
@@ -362,22 +362,29 @@ body,
 .selection-size-panel__row {
   justify-content: flex-start;
   width: max-content;
-  gap: 2px;
+  gap: 4px;
+}
+
+.selection-size-panel__divider {
+  width: 1px;
+  height: 14px;
+  background: rgba(255, 255, 255, 0.14);
+  flex-shrink: 0;
 }
 
 .selection-size-panel__controls,
 .selection-size-panel__dimensions {
-  gap: 1px;
+  gap: 2px;
 }
 
 .selection-size-panel__controls > .ant-select:first-child {
-  flex: 0 0 65px;
-  width: 65px;
+  flex: 0 0 52px;
+  width: 52px;
 }
 
 .selection-size-panel__controls > .ant-select:nth-child(2) {
-  flex: 0 0 65px;
-  width: 65px;
+  flex: 0 0 62px;
+  width: 62px;
 }
 
 .selection-size-panel__dimensions {
@@ -392,49 +399,112 @@ body,
 }
 
 .selection-size-panel__custom-ratio .ant-input-number {
-  width: 30px;
+  width: 28px;
+}
+
+.selection-size-panel .ant-select {
+  height: 22px;
 }
 
 .selection-size-panel .ant-select-selector {
-  border-color: color-mix(in srgb, var(--screenshot-glass-border) 78%, transparent) !important;
-  background: rgba(15, 23, 42, 0.25) !important;
+  height: 22px !important;
+  padding: 0 5px !important;
+  border-color: transparent !important;
+  border-radius: 5px !important;
+  background: rgba(255, 255, 255, 0.06) !important;
+}
+
+.selection-size-panel .ant-select:hover .ant-select-selector {
+  background: rgba(255, 255, 255, 0.11) !important;
 }
 
 .selection-size-panel .ant-select-selection-item {
-  color: var(--screenshot-on-glass) !important;
+  line-height: 20px !important;
+  color: var(--screenshot-on-glass, #f1f4f8) !important;
   font-family: inherit;
   font-size: 11px;
 }
 
+.selection-size-panel .ant-select-arrow {
+  inset-inline-end: 4px;
+  font-size: 9px;
+}
+
 .selection-size-panel .ant-input-number {
-  width: 70px;
+  width: 58px;
+  height: 22px;
   min-width: 0;
-  border-color: color-mix(in srgb, var(--screenshot-glass-border) 78%, transparent);
-  background: rgba(15, 23, 42, 0.25);
+  border-color: transparent;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.selection-size-panel .ant-input-number:hover,
+.selection-size-panel .ant-input-number-focused {
+  border-color: rgba(88, 166, 255, 0.5);
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.selection-size-panel .ant-input-number-affix-wrapper {
+  height: 22px;
+  padding-inline: 4px;
+  border-color: transparent;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.selection-size-panel .ant-input-number-prefix {
+  margin-inline-end: 2px;
+  color: rgba(241, 244, 248, 0.48);
+  font-size: 10px;
 }
 
 .selection-size-panel .ant-input-number-input {
-  padding-inline: 4px;
-  color: var(--screenshot-on-glass);
+  height: 20px;
+  padding-inline: 2px;
+  color: var(--screenshot-on-glass, #f1f4f8);
   font-family: inherit;
   font-size: 11px;
   text-align: center;
 }
 
 .selection-size-panel .ant-input-number-disabled {
-  background: rgba(15, 23, 42, 0.16);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.selection-size-panel__ruler-btn {
+  width: 22px !important;
+  min-width: 22px !important;
+  height: 22px !important;
+  padding: 0 !important;
+  border-radius: 5px !important;
+  color: rgba(241, 244, 248, 0.55) !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.selection-size-panel__ruler-btn:hover {
+  color: #f1f4f8 !important;
+  background: rgba(255, 255, 255, 0.1) !important;
+}
+
+.selection-size-panel__ruler-btn.is-active {
+  color: #58a6ff !important;
+  background: rgba(88, 166, 255, 0.18) !important;
 }
 
 .selection-size-panel i {
-  color: color-mix(in srgb, var(--screenshot-on-glass) 62%, transparent);
+  color: color-mix(in srgb, var(--screenshot-on-glass) 52%, transparent);
   font-style: normal;
+  font-size: 10px;
 }
 
 .selection-size-panel--readonly {
   justify-content: center;
   align-items: center;
-  width: 128px;
-  height: 22px;
+  width: 120px;
+  height: 20px;
   padding: 0 4px;
   border: 0;
   border-radius: 0;

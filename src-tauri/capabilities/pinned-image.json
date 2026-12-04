@@ -24,6 +24,9 @@
     "allow-upload-image",
     "allow-release-image",
     "allow-recognize-selection",
-    "allow-copy-text"
+    "allow-copy-text",
+    "allow-list-pin-groups",
+    "allow-assign-pin-group",
+    "allow-create-pin-group"
   ]
 }

@@ -400,6 +400,8 @@ pub(super) fn restore_overlay_after_commit_failure(app: &AppHandle) {
     if app.state::<AppState>().capture.lock_or_recover().is_some() {
         if let Some(window) = active_overlay_window(app) {
             let _ = window.show();
+            #[cfg(target_os = "windows")]
+            force_foreground_focus(&window);
             let _ = window.set_focus();
         }
     }

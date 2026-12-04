@@ -117,6 +117,22 @@
     "allow-open-screenshot-history-preview",
     "allow-restore-closed-pin",
     "allow-get-pin-restore-error",
-    "allow-schedule-screenshot"
+    "allow-list-clipboard-items",
+    "allow-get-clipboard-config",
+    "allow-update-clipboard-config",
+    "allow-toggle-clipboard-favorite",
+    "allow-delete-clipboard-item",
+    "allow-clear-unfavorited-clipboard",
+    "allow-copy-clipboard-item",
+    "allow-record-ocr-clipboard-entry",
+    "allow-get-clipboard-thumbnail",
+    "allow-get-clipboard-image",
+    "allow-list-pin-groups",
+    "allow-create-pin-group",
+    "allow-delete-pin-group",
+    "allow-assign-pin-group",
+    "allow-set-pin-group-visibility",
+    "allow-close-pin-group",
+    "allow-start-delayed-screenshot"
   ]
 }

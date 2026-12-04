@@ -68,6 +68,8 @@ export default defineConfig(({ command }) => ({
       "key-visualizer-effects": "./src/key-visualizer-effects-entry.tsx",
       "key-visualizer": "./src/key-visualizer-entry.tsx",
       "tray-menu": "./src/tray-menu-entry.tsx",
+      "region-capture": "./src/region-capture-entry.tsx",
+      "region-capture-frame": "./src/region-capture-frame-entry.tsx",
     },
   },
   html: {
@@ -83,6 +85,8 @@ export default defineConfig(({ command }) => ({
       if (entryName === "history-preview") return "./history-preview.html";
       if (entryName === "pin") return "./pin.html";
       if (entryName === "tray-menu") return "./tray-menu.html";
+      if (entryName === "region-capture") return "./region-capture.html";
+      if (entryName === "region-capture-frame") return "./region-capture-frame.html";
       return "./index.html";
     },
   },

@@ -32,6 +32,8 @@ export default function CaptureExperienceSettings({
             ["grid", "放大镜显示像素网格"],
             ["hints", "显示操作提示"],
             ["guides", "显示十字辅助线"],
+            ["ruler", "显示选区边缘尺寸标尺"],
+            ["auto_translate_after_ocr", "OCR 识别后自动翻译"],
             ["remember_tool", "记住上次标注工具"],
             ["shared_color", "标注工具共用颜色（高亮除外）"],
           ] as const

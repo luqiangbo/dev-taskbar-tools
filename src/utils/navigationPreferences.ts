@@ -3,6 +3,7 @@ export type PageKey =
   | "keymapper"
   | "keyvisualizer"
   | "screenshot"
+  | "clipboard"
   | "widget"
   | "settings";
 export type ScreenshotTabKey = "history" | "settings" | "translation";
@@ -20,6 +21,7 @@ const PAGES: readonly string[] = [
   "keymapper",
   "keyvisualizer",
   "screenshot",
+  "clipboard",
   "widget",
   "settings",
 ];

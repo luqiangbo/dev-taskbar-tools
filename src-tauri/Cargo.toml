@@ -29,6 +29,7 @@ windows = { version = "0.62.2", features = [
     "Win32_Security",
     "Win32_Security_Cryptography",
     "Win32_System_Threading",
+    "Win32_System_DataExchange",
     "Win32_System_Performance",
     "Win32_System_Com",
     "Win32_System_WinRT",
@@ -71,3 +72,6 @@ tauri-plugin-global-shortcut = "2.4.1"
 tauri-plugin-single-instance = "2.5.5"
 tauri-plugin-window-state = "2.5.0"
 paddleocr_rs_onnx = "=0.2.8"
+rusqlite = { version = "0.35.0", features = ["bundled", "modern_sqlite"] }
+sha2 = "0.10.8"
+gif = "0.13.1"

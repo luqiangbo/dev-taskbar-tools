@@ -2,7 +2,16 @@ import { createContext, useContext, useMemo, type PropsWithChildren } from "reac
 import { emit } from "@tauri-apps/api/event";
 import type { ThemeMode } from "./types";
 import { useWindowTheme } from "./hooks/useWindowTheme";
-import { THEME_KEY, ACCENT_COLOR_KEY, THEME_CHANGED, parseAccent } from "./themePalette";
+import {
+  THEME_KEY,
+  THEME_PRESET_KEY,
+  ACCENT_COLOR_KEY,
+  THEME_CHANGED,
+  getThemePreset,
+  parseAccent,
+  parseThemePreset,
+  type ThemePresetId,
+} from "./themePalette";
 interface ThemeContextValue {
   uiFont: string;
   fontFamily: string;
@@ -10,9 +19,11 @@ interface ThemeContextValue {
   fontLoading: boolean;
   retryFont: () => void;
   mode: ThemeMode;
+  preset: ThemePresetId;
   resolved: "light" | "dark";
   accentColor: string;
   setMode: (mode: ThemeMode) => void;
+  setPreset: (preset: ThemePresetId) => void;
   setAccentColor: (color: string) => void;
 }
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -29,6 +40,12 @@ export function ThemeProvider({ children }: PropsWithChildren) {
         localStorage.setItem(THEME_KEY, mode);
         notifyTheme();
       },
+      setPreset: (preset) => {
+        const nextPreset = parseThemePreset(preset);
+        localStorage.setItem(THEME_PRESET_KEY, nextPreset);
+        localStorage.setItem(ACCENT_COLOR_KEY, getThemePreset(nextPreset).accent);
+        notifyTheme();
+      },
       setAccentColor: (color) => {
         localStorage.setItem(ACCENT_COLOR_KEY, parseAccent(color));
         notifyTheme();
@@ -36,6 +53,7 @@ export function ThemeProvider({ children }: PropsWithChildren) {
     }),
     [
       state.mode,
+      state.preset,
       state.resolved,
       state.accentColor,
       state.uiFont,

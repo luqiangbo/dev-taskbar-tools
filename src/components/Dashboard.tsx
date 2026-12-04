@@ -10,7 +10,7 @@ import { selectTelemetryArchive, type TrendRange } from "./telemetryArchive";
 import type { TelemetryFreshness } from "../utils/telemetryFreshness";
 import styles from "./components.module.scss";
 import { useTheme } from "../ThemeContext";
-import { accentColors, themePalettes } from "../themePalette";
+import { accentColors, resolveThemePalette } from "../themePalette";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 
 const MetricTrendChart = lazy(() => loadView(() => import("./MetricTrendChart")));
@@ -38,10 +38,11 @@ function MetricCard({ icon, label, value }: { icon: ReactNode; label: string; va
 }
 
 function Dashboard({ status, freshness, samples, archive }: Props) {
-  const { accentColor, resolved } = useTheme();
-  const chartColor = accentColors(accentColor, resolved).foreground;
-  const secondaryColor = themePalettes[resolved]["chart-secondary"];
-  const warmColor = themePalettes[resolved]["chart-warm"];
+  const { accentColor, preset, resolved } = useTheme();
+  const palette = resolveThemePalette(preset, resolved);
+  const chartColor = accentColors(accentColor, resolved, preset).foreground;
+  const secondaryColor = palette["chart-secondary"];
+  const warmColor = palette["chart-warm"];
   const networkSeries = useMemo(
     () => [
       { key: "upload" as const, name: "上传", color: warmColor },
@@ -66,6 +67,19 @@ function Dashboard({ status, freshness, samples, archive }: Props) {
   const trendSamples = trendRange === "live" ? samples : archiveSamples;
   const trendLabel =
     trendRange === "live" ? "最近 5 分钟" : trendRange === "hour" ? "最近 1 小时" : "最近 24 小时";
+  const trendSummary = useMemo(() => {
+    let maxDown = 0;
+    let maxUp = 0;
+    let maxCpu = 0;
+    let maxMem = 0;
+    for (const s of trendSamples) {
+      if (typeof s.download === "number" && s.download > maxDown) maxDown = s.download;
+      if (typeof s.upload === "number" && s.upload > maxUp) maxUp = s.upload;
+      if (typeof s.cpu === "number" && s.cpu > maxCpu) maxCpu = s.cpu;
+      if (typeof s.memory === "number" && s.memory > maxMem) maxMem = s.memory;
+    }
+    return { maxDown, maxUp, maxCpu, maxMem };
+  }, [trendSamples]);
   return (
     <div className={styles.page}>
       <section className={styles.dashboardHero}>
@@ -142,7 +156,17 @@ function Dashboard({ status, freshness, samples, archive }: Props) {
       )}
       <Row gutter={gutter}>
         <Col xs={24} lg={12}>
-          <Card className={styles.surfaceCard} title={`网络趋势 · ${trendLabel}`}>
+          <Card
+            className={styles.surfaceCard}
+            title={`网络趋势 · ${trendLabel}`}
+            extra={
+              trendSamples.length >= 2 && (
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  峰值 ↓ {formatSpeed(trendSummary.maxDown)} · ↑ {formatSpeed(trendSummary.maxUp)}
+                </Text>
+              )
+            }
+          >
             {trendSamples.length < 2 ? (
               <div className={styles.chartEmpty}>
                 {trendRange === "live" && <Spin size="small" />}
@@ -166,7 +190,17 @@ function Dashboard({ status, freshness, samples, archive }: Props) {
           </Card>
         </Col>
         <Col xs={24} lg={12}>
-          <Card className={styles.surfaceCard} title={`资源趋势 · ${trendLabel}`}>
+          <Card
+            className={styles.surfaceCard}
+            title={`资源趋势 · ${trendLabel}`}
+            extra={
+              trendSamples.length >= 2 && (
+                <Text type="secondary" style={{ fontSize: 12 }}>
+                  峰值 CPU {trendSummary.maxCpu.toFixed(0)}% · 内存 {trendSummary.maxMem.toFixed(0)}%
+                </Text>
+              )
+            }
+          >
             {trendSamples.length < 2 ? (
               <div className={styles.chartEmpty}>
                 {trendRange === "live" && <Spin size="small" />}

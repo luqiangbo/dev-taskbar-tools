@@ -363,6 +363,24 @@
           "markdownDescription": "Enables the apply_scancode_map command without any pre-configured scope."
         },
         {
+          "description": "Enables the assign_pin_group command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-assign-pin-group",
+          "markdownDescription": "Enables the assign_pin_group command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the cancel_region_capture command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-cancel-region-capture",
+          "markdownDescription": "Enables the cancel_region_capture command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the capture_region_step command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-capture-region-step",
+          "markdownDescription": "Enables the capture_region_step command without any pre-configured scope."
+        },
+        {
           "description": "Enables the check_screen_permission command without any pre-configured scope.",
           "type": "string",
           "const": "allow-check-screen-permission",
@@ -393,6 +411,12 @@
           "markdownDescription": "Enables the clear_runtime_logs command without any pre-configured scope."
         },
         {
+          "description": "Enables the clear_unfavorited_clipboard command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-clear-unfavorited-clipboard",
+          "markdownDescription": "Enables the clear_unfavorited_clipboard command without any pre-configured scope."
+        },
+        {
           "description": "Enables the clear_unfavorited_screenshot_history command without any pre-configured scope.",
           "type": "string",
           "const": "allow-clear-unfavorited-screenshot-history",
@@ -405,10 +429,22 @@
           "markdownDescription": "Enables the close_overlay command without any pre-configured scope."
         },
         {
+          "description": "Enables the close_pin_group command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-close-pin-group",
+          "markdownDescription": "Enables the close_pin_group command without any pre-configured scope."
+        },
+        {
           "description": "Enables the close_pin_window command without any pre-configured scope.",
           "type": "string",
           "const": "allow-close-pin-window",
           "markdownDescription": "Enables the close_pin_window command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the copy_clipboard_item command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-copy-clipboard-item",
+          "markdownDescription": "Enables the copy_clipboard_item command without any pre-configured scope."
         },
         {
           "description": "Enables the copy_image command without any pre-configured scope.",
@@ -423,6 +459,12 @@
           "markdownDescription": "Enables the copy_pin_image command without any pre-configured scope."
         },
         {
+          "description": "Enables the copy_region_capture command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-copy-region-capture",
+          "markdownDescription": "Enables the copy_region_capture command without any pre-configured scope."
+        },
+        {
           "description": "Enables the copy_screenshot_history command without any pre-configured scope.",
           "type": "string",
           "const": "allow-copy-screenshot-history",
@@ -433,6 +475,12 @@
           "type": "string",
           "const": "allow-copy-text",
           "markdownDescription": "Enables the copy_text command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the create_pin_group command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-create-pin-group",
+          "markdownDescription": "Enables the create_pin_group command without any pre-configured scope."
         },
         {
           "description": "Enables the create_screenshot_history command without any pre-configured scope.",
@@ -453,6 +501,18 @@
           "markdownDescription": "Enables the decode_qr_selection command without any pre-configured scope."
         },
         {
+          "description": "Enables the delete_clipboard_item command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-delete-clipboard-item",
+          "markdownDescription": "Enables the delete_clipboard_item command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the delete_pin_group command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-delete-pin-group",
+          "markdownDescription": "Enables the delete_pin_group command without any pre-configured scope."
+        },
+        {
           "description": "Enables the delete_screenshot_history command without any pre-configured scope.",
           "type": "string",
           "const": "allow-delete-screenshot-history",
@@ -463,6 +523,30 @@
           "type": "string",
           "const": "allow-export-diagnostics",
           "markdownDescription": "Enables the export_diagnostics command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the finish_region_capture command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-finish-region-capture",
+          "markdownDescription": "Enables the finish_region_capture command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_clipboard_config command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-clipboard-config",
+          "markdownDescription": "Enables the get_clipboard_config command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_clipboard_image command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-clipboard-image",
+          "markdownDescription": "Enables the get_clipboard_image command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_clipboard_thumbnail command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-clipboard-thumbnail",
+          "markdownDescription": "Enables the get_clipboard_thumbnail command without any pre-configured scope."
         },
         {
           "description": "Enables the get_color_palette command without any pre-configured scope.",
@@ -547,6 +631,18 @@
           "type": "string",
           "const": "allow-get-pin-window-geometry",
           "markdownDescription": "Enables the get_pin_window_geometry command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_region_capture_preview command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-region-capture-preview",
+          "markdownDescription": "Enables the get_region_capture_preview command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_region_capture_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-region-capture-status",
+          "markdownDescription": "Enables the get_region_capture_status command without any pre-configured scope."
         },
         {
           "description": "Enables the get_runtime_health command without any pre-configured scope.",
@@ -663,6 +759,18 @@
           "markdownDescription": "Enables the key_visualizer_ready command without any pre-configured scope."
         },
         {
+          "description": "Enables the list_clipboard_items command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-list-clipboard-items",
+          "markdownDescription": "Enables the list_clipboard_items command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the list_pin_groups command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-list-pin-groups",
+          "markdownDescription": "Enables the list_pin_groups command without any pre-configured scope."
+        },
+        {
           "description": "Enables the list_screenshot_history command without any pre-configured scope.",
           "type": "string",
           "const": "allow-list-screenshot-history",
@@ -687,6 +795,12 @@
           "markdownDescription": "Enables the navigate_screenshot_history_preview command without any pre-configured scope."
         },
         {
+          "description": "Enables the open_region_capture_bar command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-open-region-capture-bar",
+          "markdownDescription": "Enables the open_region_capture_bar command without any pre-configured scope."
+        },
+        {
           "description": "Enables the open_screenshot_history_preview command without any pre-configured scope.",
           "type": "string",
           "const": "allow-open-screenshot-history-preview",
@@ -705,6 +819,12 @@
           "markdownDescription": "Enables the overlay_ready command without any pre-configured scope."
         },
         {
+          "description": "Enables the pause_region_capture command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-pause-region-capture",
+          "markdownDescription": "Enables the pause_region_capture command without any pre-configured scope."
+        },
+        {
           "description": "Enables the pin_image command without any pre-configured scope.",
           "type": "string",
           "const": "allow-pin-image",
@@ -715,6 +835,12 @@
           "type": "string",
           "const": "allow-pin-image-ready",
           "markdownDescription": "Enables the pin_image_ready command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the pin_region_capture command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-pin-region-capture",
+          "markdownDescription": "Enables the pin_region_capture command without any pre-configured scope."
         },
         {
           "description": "Enables the pin_screenshot_history command without any pre-configured scope.",
@@ -739,6 +865,12 @@
           "type": "string",
           "const": "allow-recognize-selection",
           "markdownDescription": "Enables the recognize_selection command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the record_ocr_clipboard_entry command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-record-ocr-clipboard-entry",
+          "markdownDescription": "Enables the record_ocr_clipboard_entry command without any pre-configured scope."
         },
         {
           "description": "Enables the record_palette_color command without any pre-configured scope.",
@@ -777,6 +909,12 @@
           "markdownDescription": "Enables the reset_app_settings command without any pre-configured scope."
         },
         {
+          "description": "Enables the reset_region_capture command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-reset-region-capture",
+          "markdownDescription": "Enables the reset_region_capture command without any pre-configured scope."
+        },
+        {
           "description": "Enables the reset_screenshot_shortcuts command without any pre-configured scope.",
           "type": "string",
           "const": "allow-reset-screenshot-shortcuts",
@@ -801,6 +939,18 @@
           "markdownDescription": "Enables the retry_key_visualizer command without any pre-configured scope."
         },
         {
+          "description": "Enables the run_gif_recording command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-run-gif-recording",
+          "markdownDescription": "Enables the run_gif_recording command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the run_long_screenshot command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-run-long-screenshot",
+          "markdownDescription": "Enables the run_long_screenshot command without any pre-configured scope."
+        },
+        {
           "description": "Enables the run_tray_menu_action command without any pre-configured scope.",
           "type": "string",
           "const": "allow-run-tray-menu-action",
@@ -817,6 +967,12 @@
           "type": "string",
           "const": "allow-save-pin-image",
           "markdownDescription": "Enables the save_pin_image command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the save_region_capture command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-save-region-capture",
+          "markdownDescription": "Enables the save_region_capture command without any pre-configured scope."
         },
         {
           "description": "Enables the schedule_screenshot command without any pre-configured scope.",
@@ -849,10 +1005,28 @@
           "markdownDescription": "Enables the set_palette_favorite command without any pre-configured scope."
         },
         {
+          "description": "Enables the set_pin_group_visibility command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-pin-group-visibility",
+          "markdownDescription": "Enables the set_pin_group_visibility command without any pre-configured scope."
+        },
+        {
           "description": "Enables the set_pin_window_geometry command without any pre-configured scope.",
           "type": "string",
           "const": "allow-set-pin-window-geometry",
           "markdownDescription": "Enables the set_pin_window_geometry command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_region_capture_fps command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-region-capture-fps",
+          "markdownDescription": "Enables the set_region_capture_fps command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_region_capture_preview_open command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-region-capture-preview-open",
+          "markdownDescription": "Enables the set_region_capture_preview_open command without any pre-configured scope."
         },
         {
           "description": "Enables the set_screenshot_history_favorite command without any pre-configured scope.",
@@ -873,10 +1047,22 @@
           "markdownDescription": "Enables the show_capture_overlay command without any pre-configured scope."
         },
         {
+          "description": "Enables the start_delayed_screenshot command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-start-delayed-screenshot",
+          "markdownDescription": "Enables the start_delayed_screenshot command without any pre-configured scope."
+        },
+        {
           "description": "Enables the start_quick_ocr command without any pre-configured scope.",
           "type": "string",
           "const": "allow-start-quick-ocr",
           "markdownDescription": "Enables the start_quick_ocr command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the start_region_capture command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-start-region-capture",
+          "markdownDescription": "Enables the start_region_capture command without any pre-configured scope."
         },
         {
           "description": "Enables the start_screenshot command without any pre-configured scope.",
@@ -903,6 +1089,12 @@
           "markdownDescription": "Enables the test_translation_service command without any pre-configured scope."
         },
         {
+          "description": "Enables the toggle_clipboard_favorite command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-toggle-clipboard-favorite",
+          "markdownDescription": "Enables the toggle_clipboard_favorite command without any pre-configured scope."
+        },
+        {
           "description": "Enables the translate_ocr_blocks command without any pre-configured scope.",
           "type": "string",
           "const": "allow-translate-ocr-blocks",
@@ -919,6 +1111,12 @@
           "type": "string",
           "const": "allow-update-capture-preferences",
           "markdownDescription": "Enables the update_capture_preferences command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the update_clipboard_config command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-update-clipboard-config",
+          "markdownDescription": "Enables the update_clipboard_config command without any pre-configured scope."
         },
         {
           "description": "Enables the update_key_visualizer_config command without any pre-configured scope.",
@@ -993,6 +1191,24 @@
           "markdownDescription": "Denies the apply_scancode_map command without any pre-configured scope."
         },
         {
+          "description": "Denies the assign_pin_group command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-assign-pin-group",
+          "markdownDescription": "Denies the assign_pin_group command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the cancel_region_capture command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-cancel-region-capture",
+          "markdownDescription": "Denies the cancel_region_capture command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the capture_region_step command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-capture-region-step",
+          "markdownDescription": "Denies the capture_region_step command without any pre-configured scope."
+        },
+        {
           "description": "Denies the check_screen_permission command without any pre-configured scope.",
           "type": "string",
           "const": "deny-check-screen-permission",
@@ -1023,6 +1239,12 @@
           "markdownDescription": "Denies the clear_runtime_logs command without any pre-configured scope."
         },
         {
+          "description": "Denies the clear_unfavorited_clipboard command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-clear-unfavorited-clipboard",
+          "markdownDescription": "Denies the clear_unfavorited_clipboard command without any pre-configured scope."
+        },
+        {
           "description": "Denies the clear_unfavorited_screenshot_history command without any pre-configured scope.",
           "type": "string",
           "const": "deny-clear-unfavorited-screenshot-history",
@@ -1035,10 +1257,22 @@
           "markdownDescription": "Denies the close_overlay command without any pre-configured scope."
         },
         {
+          "description": "Denies the close_pin_group command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-close-pin-group",
+          "markdownDescription": "Denies the close_pin_group command without any pre-configured scope."
+        },
+        {
           "description": "Denies the close_pin_window command without any pre-configured scope.",
           "type": "string",
           "const": "deny-close-pin-window",
           "markdownDescription": "Denies the close_pin_window command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the copy_clipboard_item command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-copy-clipboard-item",
+          "markdownDescription": "Denies the copy_clipboard_item command without any pre-configured scope."
         },
         {
           "description": "Denies the copy_image command without any pre-configured scope.",
@@ -1053,6 +1287,12 @@
           "markdownDescription": "Denies the copy_pin_image command without any pre-configured scope."
         },
         {
+          "description": "Denies the copy_region_capture command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-copy-region-capture",
+          "markdownDescription": "Denies the copy_region_capture command without any pre-configured scope."
+        },
+        {
           "description": "Denies the copy_screenshot_history command without any pre-configured scope.",
           "type": "string",
           "const": "deny-copy-screenshot-history",
@@ -1063,6 +1303,12 @@
           "type": "string",
           "const": "deny-copy-text",
           "markdownDescription": "Denies the copy_text command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the create_pin_group command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-create-pin-group",
+          "markdownDescription": "Denies the create_pin_group command without any pre-configured scope."
         },
         {
           "description": "Denies the create_screenshot_history command without any pre-configured scope.",
@@ -1083,6 +1329,18 @@
           "markdownDescription": "Denies the decode_qr_selection command without any pre-configured scope."
         },
         {
+          "description": "Denies the delete_clipboard_item command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-delete-clipboard-item",
+          "markdownDescription": "Denies the delete_clipboard_item command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the delete_pin_group command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-delete-pin-group",
+          "markdownDescription": "Denies the delete_pin_group command without any pre-configured scope."
+        },
+        {
           "description": "Denies the delete_screenshot_history command without any pre-configured scope.",
           "type": "string",
           "const": "deny-delete-screenshot-history",
@@ -1093,6 +1351,30 @@
           "type": "string",
           "const": "deny-export-diagnostics",
           "markdownDescription": "Denies the export_diagnostics command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the finish_region_capture command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-finish-region-capture",
+          "markdownDescription": "Denies the finish_region_capture command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_clipboard_config command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-clipboard-config",
+          "markdownDescription": "Denies the get_clipboard_config command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_clipboard_image command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-clipboard-image",
+          "markdownDescription": "Denies the get_clipboard_image command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_clipboard_thumbnail command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-clipboard-thumbnail",
+          "markdownDescription": "Denies the get_clipboard_thumbnail command without any pre-configured scope."
         },
         {
           "description": "Denies the get_color_palette command without any pre-configured scope.",
@@ -1177,6 +1459,18 @@
           "type": "string",
           "const": "deny-get-pin-window-geometry",
           "markdownDescription": "Denies the get_pin_window_geometry command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_region_capture_preview command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-region-capture-preview",
+          "markdownDescription": "Denies the get_region_capture_preview command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_region_capture_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-region-capture-status",
+          "markdownDescription": "Denies the get_region_capture_status command without any pre-configured scope."
         },
         {
           "description": "Denies the get_runtime_health command without any pre-configured scope.",
@@ -1293,6 +1587,18 @@
           "markdownDescription": "Denies the key_visualizer_ready command without any pre-configured scope."
         },
         {
+          "description": "Denies the list_clipboard_items command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-list-clipboard-items",
+          "markdownDescription": "Denies the list_clipboard_items command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the list_pin_groups command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-list-pin-groups",
+          "markdownDescription": "Denies the list_pin_groups command without any pre-configured scope."
+        },
+        {
           "description": "Denies the list_screenshot_history command without any pre-configured scope.",
           "type": "string",
           "const": "deny-list-screenshot-history",
@@ -1317,6 +1623,12 @@
           "markdownDescription": "Denies the navigate_screenshot_history_preview command without any pre-configured scope."
         },
         {
+          "description": "Denies the open_region_capture_bar command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-open-region-capture-bar",
+          "markdownDescription": "Denies the open_region_capture_bar command without any pre-configured scope."
+        },
+        {
           "description": "Denies the open_screenshot_history_preview command without any pre-configured scope.",
           "type": "string",
           "const": "deny-open-screenshot-history-preview",
@@ -1335,6 +1647,12 @@
           "markdownDescription": "Denies the overlay_ready command without any pre-configured scope."
         },
         {
+          "description": "Denies the pause_region_capture command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-pause-region-capture",
+          "markdownDescription": "Denies the pause_region_capture command without any pre-configured scope."
+        },
+        {
           "description": "Denies the pin_image command without any pre-configured scope.",
           "type": "string",
           "const": "deny-pin-image",
@@ -1345,6 +1663,12 @@
           "type": "string",
           "const": "deny-pin-image-ready",
           "markdownDescription": "Denies the pin_image_ready command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the pin_region_capture command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-pin-region-capture",
+          "markdownDescription": "Denies the pin_region_capture command without any pre-configured scope."
         },
         {
           "description": "Denies the pin_screenshot_history command without any pre-configured scope.",
@@ -1369,6 +1693,12 @@
           "type": "string",
           "const": "deny-recognize-selection",
           "markdownDescription": "Denies the recognize_selection command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the record_ocr_clipboard_entry command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-record-ocr-clipboard-entry",
+          "markdownDescription": "Denies the record_ocr_clipboard_entry command without any pre-configured scope."
         },
         {
           "description": "Denies the record_palette_color command without any pre-configured scope.",
@@ -1407,6 +1737,12 @@
           "markdownDescription": "Denies the reset_app_settings command without any pre-configured scope."
         },
         {
+          "description": "Denies the reset_region_capture command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-reset-region-capture",
+          "markdownDescription": "Denies the reset_region_capture command without any pre-configured scope."
+        },
+        {
           "description": "Denies the reset_screenshot_shortcuts command without any pre-configured scope.",
           "type": "string",
           "const": "deny-reset-screenshot-shortcuts",
@@ -1431,6 +1767,18 @@
           "markdownDescription": "Denies the retry_key_visualizer command without any pre-configured scope."
         },
         {
+          "description": "Denies the run_gif_recording command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-run-gif-recording",
+          "markdownDescription": "Denies the run_gif_recording command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the run_long_screenshot command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-run-long-screenshot",
+          "markdownDescription": "Denies the run_long_screenshot command without any pre-configured scope."
+        },
+        {
           "description": "Denies the run_tray_menu_action command without any pre-configured scope.",
           "type": "string",
           "const": "deny-run-tray-menu-action",
@@ -1447,6 +1795,12 @@
           "type": "string",
           "const": "deny-save-pin-image",
           "markdownDescription": "Denies the save_pin_image command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the save_region_capture command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-save-region-capture",
+          "markdownDescription": "Denies the save_region_capture command without any pre-configured scope."
         },
         {
           "description": "Denies the schedule_screenshot command without any pre-configured scope.",
@@ -1479,10 +1833,28 @@
           "markdownDescription": "Denies the set_palette_favorite command without any pre-configured scope."
         },
         {
+          "description": "Denies the set_pin_group_visibility command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-pin-group-visibility",
+          "markdownDescription": "Denies the set_pin_group_visibility command without any pre-configured scope."
+        },
+        {
           "description": "Denies the set_pin_window_geometry command without any pre-configured scope.",
           "type": "string",
           "const": "deny-set-pin-window-geometry",
           "markdownDescription": "Denies the set_pin_window_geometry command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_region_capture_fps command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-region-capture-fps",
+          "markdownDescription": "Denies the set_region_capture_fps command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_region_capture_preview_open command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-region-capture-preview-open",
+          "markdownDescription": "Denies the set_region_capture_preview_open command without any pre-configured scope."
         },
         {
           "description": "Denies the set_screenshot_history_favorite command without any pre-configured scope.",
@@ -1503,10 +1875,22 @@
           "markdownDescription": "Denies the show_capture_overlay command without any pre-configured scope."
         },
         {
+          "description": "Denies the start_delayed_screenshot command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-start-delayed-screenshot",
+          "markdownDescription": "Denies the start_delayed_screenshot command without any pre-configured scope."
+        },
+        {
           "description": "Denies the start_quick_ocr command without any pre-configured scope.",
           "type": "string",
           "const": "deny-start-quick-ocr",
           "markdownDescription": "Denies the start_quick_ocr command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the start_region_capture command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-start-region-capture",
+          "markdownDescription": "Denies the start_region_capture command without any pre-configured scope."
         },
         {
           "description": "Denies the start_screenshot command without any pre-configured scope.",
@@ -1533,6 +1917,12 @@
           "markdownDescription": "Denies the test_translation_service command without any pre-configured scope."
         },
         {
+          "description": "Denies the toggle_clipboard_favorite command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-toggle-clipboard-favorite",
+          "markdownDescription": "Denies the toggle_clipboard_favorite command without any pre-configured scope."
+        },
+        {
           "description": "Denies the translate_ocr_blocks command without any pre-configured scope.",
           "type": "string",
           "const": "deny-translate-ocr-blocks",
@@ -1549,6 +1939,12 @@
           "type": "string",
           "const": "deny-update-capture-preferences",
           "markdownDescription": "Denies the update_capture_preferences command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the update_clipboard_config command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-update-clipboard-config",
+          "markdownDescription": "Denies the update_clipboard_config command without any pre-configured scope."
         },
         {
           "description": "Denies the update_key_visualizer_config command without any pre-configured scope.",

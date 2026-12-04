@@ -4,10 +4,12 @@ mod app_state;
 mod autostart_reset;
 mod config;
 mod config_transaction;
+pub(crate) mod core;
 mod settings;
 mod defaults_bootstrap;
 mod diagnostics;
 mod dxgi_capture;
+mod hardware_telemetry;
 mod history;
 mod history_commands;
 mod history_preview;
@@ -22,6 +24,7 @@ mod key_mapping_runtime;
 mod key_types;
 mod key_visualizer;
 mod legacy_key_mapping;
+pub(crate) mod modules;
 mod network_monitor;
 mod ocr;
 mod ocr_engine_state;
@@ -110,8 +113,10 @@ pub fn run() {
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(defaults_bootstrap::BootstrapState::default())
         .manage(screenshot::create_state())
+        .manage(screenshot::region_capture::RegionCaptureState::default())
         .manage(history_preview::PreviewState::default())
         .manage(visualizer_effects::VisualizerEffectsRuntime::default())
+        .manage(modules::clipboard::ClipboardRuntime::default())
         .setup(|app| {
             let result: Result<(), Box<dyn std::error::Error>> = (|| {
                 app.manage(diagnostics::initialize(app.handle())?);
@@ -133,10 +138,16 @@ pub fn run() {
                 tracing::info!(target: "dock_mapper::startup", stage = "配置加载", elapsed_ms = setup_started.elapsed().as_millis(), "Startup stage completed");
 
 
+                let db = core::db::Database::open(&app_data_dir.join("dockmapper.db"))?;
+                let registry = modules::build_registry();
+                registry.apply_all_migrations(&db)?;
+
                 let history = Arc::new(history::HistoryStore::deferred(app_data_dir.join("history")));
 
                 let monitor_interval = loaded_config.widget_config.refresh_interval_secs;
                 let state = AppState::new(loaded_config, config_path, history);
+                app.manage(db);
+                app.manage(registry);
                 app.manage(state);
                 app.manage(key_visualizer::KeyVisualizerRuntime::default());
                 app.manage(sys_monitor::SysMonitorControl::new(monitor_interval));
@@ -223,6 +234,21 @@ pub fn run() {
             screenshot::pin_archive::restore_closed_pin,
             screenshot::pin_archive::get_pin_restore_error,
             screenshot::element_detection::query_capture_elements,
+            screenshot::scheduled_capture::start_delayed_screenshot,
+            screenshot::region_capture::open_region_capture_bar,
+            screenshot::region_capture::get_region_capture_status,
+            screenshot::region_capture::start_region_capture,
+            screenshot::region_capture::pause_region_capture,
+            screenshot::region_capture::capture_region_step,
+            screenshot::region_capture::set_region_capture_fps,
+            screenshot::region_capture::set_region_capture_preview_open,
+            screenshot::region_capture::get_region_capture_preview,
+            screenshot::region_capture::reset_region_capture,
+            screenshot::region_capture::finish_region_capture,
+            screenshot::region_capture::save_region_capture,
+            screenshot::region_capture::copy_region_capture,
+            screenshot::region_capture::pin_region_capture,
+            screenshot::region_capture::cancel_region_capture,
             screenshot::start_screenshot,
             screenshot::start_quick_ocr,
             screenshot::close_overlay,
@@ -285,6 +311,22 @@ pub fn run() {
             key_visualizer::retry_key_visualizer,
             app_commands::get_minimize_to_tray,
             app_commands::set_minimize_to_tray,
+            modules::clipboard::list_clipboard_items,
+            modules::clipboard::get_clipboard_config,
+            modules::clipboard::update_clipboard_config,
+            modules::clipboard::toggle_clipboard_favorite,
+            modules::clipboard::delete_clipboard_item,
+            modules::clipboard::clear_unfavorited_clipboard,
+            modules::clipboard::copy_clipboard_item,
+            modules::clipboard::record_ocr_clipboard_entry,
+            modules::clipboard::get_clipboard_thumbnail,
+            modules::clipboard::get_clipboard_image,
+            modules::pin_groups::list_pin_groups,
+            modules::pin_groups::create_pin_group,
+            modules::pin_groups::delete_pin_group,
+            modules::pin_groups::assign_pin_group,
+            modules::pin_groups::set_pin_group_visibility,
+            modules::pin_groups::close_pin_group,
         ])
         .build(tauri::generate_context!())
         .expect("构建 DockMapper 失败");
@@ -300,6 +342,9 @@ pub fn run() {
             event,
             tauri::RunEvent::Exit | tauri::RunEvent::ExitRequested { .. }
         ) {
+            if let Some(registry) = app.try_state::<core::module::ModuleRegistry>() {
+                registry.shutdown_all(app);
+            }
             if let Some(control) = app.try_state::<sys_monitor::SysMonitorControl>() {
                 control.shutdown();
             }

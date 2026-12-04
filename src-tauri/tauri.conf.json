@@ -72,7 +72,7 @@
         "label": "tray_menu",
         "url": "/tray-menu.html",
         "width": 288,
-        "height": 360,
+        "height": 268,
         "resizable": false,
         "decorations": false,
         "transparent": true,

@@ -27,6 +27,8 @@ export interface CaptureExperience {
   radius: number;
   border: number;
   shadow: number;
+  ruler: boolean;
+  auto_translate_after_ocr: boolean;
 }
 export const DEFAULT_CAPTURE_EXPERIENCE: CaptureExperience = {
   hide_main_window: true,
@@ -52,6 +54,8 @@ export const DEFAULT_CAPTURE_EXPERIENCE: CaptureExperience = {
   radius: 0,
   border: 0,
   shadow: 0,
+  ruler: false,
+  auto_translate_after_ocr: false,
 };
 export function rememberRegion(regions: CaptureRegion[], next: CaptureRegion, limit: number) {
   return [

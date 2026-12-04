@@ -23,6 +23,7 @@ import { useMediaQuery } from "../hooks/useMediaQuery";
 import type { ScreenshotConfig, ShortcutRuntimeStatus } from "../types";
 import styles from "./components.module.scss";
 import ScreenshotHistory from "./ScreenshotHistory";
+import PinGroupsCard from "./PinGroupsCard";
 import ShortcutSelect from "./ShortcutSelect";
 import CaptureExperienceSettings from "./CaptureExperienceSettings";
 import ScreenshotToolbarSettings from "./ScreenshotToolbarSettings";
@@ -309,6 +310,25 @@ function ScreenshotSettings({
                 开始截图
               </Button>
               <Button
+                onClick={() =>
+                  void invokeCommand("start_delayed_screenshot", { delaySecs: 3 })
+                    .then(() =>
+                      notification.info({
+                        message: "已开始 3 秒延时截图",
+                        description: "请切换到目标窗口，3 秒后将自动捕获。",
+                      }),
+                    )
+                    .catch((error) =>
+                      notification.error({
+                        message: "启动延时截图失败",
+                        description: errorMessage(error),
+                      }),
+                    )
+                }
+              >
+                延时 3 秒截图
+              </Button>
+              <Button
                 loading={restorePinBusy}
                 onClick={() => {
                   if (restoringPin.current) return;
@@ -501,6 +521,7 @@ function ScreenshotSettings({
           </div>
         </div>
       </Card>
+      <PinGroupsCard />
     </Form>
   );
   return (

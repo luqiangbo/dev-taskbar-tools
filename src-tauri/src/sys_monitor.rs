@@ -11,6 +11,10 @@ pub struct SysStatusPayload {
     network_available: bool,
     cpu_usage: Option<f32>,
     battery: Option<BatteryStatus>,
+    gpu_usage: Option<f32>,
+    gpu_vram_used_mb: Option<u64>,
+    gpu_vram_total_mb: Option<u64>,
+    gpu_vram_percent: Option<f32>,
 }
 
 #[derive(Clone, serde::Serialize)]
@@ -80,6 +84,8 @@ pub fn start_sys_monitor(app: AppHandle) -> Result<(), String> {
     std::thread::Builder::new().name("dockmapper-sampling".into()).spawn(move || {
         let mut cpu_baseline = false;
         let mut networks = crate::network_monitor::NetworkMonitor::default();
+        let mut hardware = crate::hardware_telemetry::HardwareSampler::default();
+        let mut hw_sample = crate::hardware_telemetry::HardwareSample::default();
         let mut last_resources: Option<Instant> = None;
         let mut memory_usage = 0.0;
         let mut cpu_usage = None;
@@ -119,9 +125,21 @@ pub fn start_sys_monitor(app: AppHandle) -> Result<(), String> {
                 cpu_usage = cpu_baseline.then(|| sys.global_cpu_usage());
                 cpu_baseline = true;
                 battery = battery_status();
+                hw_sample = hardware.sample();
                 last_resources = Some(now);
             }
-            let payload = SysStatusPayload { upload_speed, download_speed, network_available, memory_usage, cpu_usage, battery: battery.clone() };
+            let payload = SysStatusPayload {
+                upload_speed,
+                download_speed,
+                network_available,
+                memory_usage,
+                cpu_usage,
+                battery: battery.clone(),
+                gpu_usage: hw_sample.gpu_usage,
+                gpu_vram_used_mb: hw_sample.gpu_vram_used_mb,
+                gpu_vram_total_mb: hw_sample.gpu_vram_total_mb,
+                gpu_vram_percent: hw_sample.gpu_vram_percent,
+            };
             let widget_visible = emit_if_visible(&app, "taskbar_widget", payload.clone());
             let main_visible = emit_to_main(
                 &app,

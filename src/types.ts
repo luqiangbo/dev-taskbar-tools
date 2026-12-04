@@ -13,7 +13,15 @@ export interface WidgetLayoutSettings {
   icon_size: number;
 }
 export type SpeedUnit = "auto" | "kb" | "mb";
-export type WidgetMetricKind = "network" | "upload" | "download" | "cpu" | "memory" | "battery";
+export type WidgetMetricKind =
+  | "network"
+  | "upload"
+  | "download"
+  | "cpu"
+  | "memory"
+  | "battery"
+  | "gpu_usage"
+  | "gpu_vram";
 export type ThemeMode = "light" | "dark" | "system";
 export type KeyVisualizerCategory = "modifier" | "combination" | "character" | "other";
 
@@ -244,6 +252,45 @@ export interface SysStatus {
   network_available: boolean;
   cpu_usage?: number;
   battery?: { percentage: number; charging: boolean } | null;
+  gpu_usage?: number | null;
+  gpu_vram_used_mb?: number | null;
+  gpu_vram_total_mb?: number | null;
+  gpu_vram_percent?: number | null;
+}
+
+export type ClipboardItemKind = "text" | "image" | "code" | "ocr";
+
+export interface ClipboardItem {
+  id: string;
+  kind: ClipboardItemKind;
+  content: string;
+  preview: string;
+  language: string | null;
+  has_image: boolean;
+  width: number | null;
+  height: number | null;
+  byte_size: number;
+  favorite: boolean;
+  pinned: boolean;
+  source_app: string | null;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface ClipboardConfig {
+  enabled: boolean;
+  record_images: boolean;
+  max_items: number;
+  max_age_days: number;
+  shortcut: string;
+}
+
+export interface PinGroup {
+  id: string;
+  name: string;
+  color: string;
+  member_pin_ids: string[];
+  created_at: number;
 }
 
 export interface RuntimeHealth {

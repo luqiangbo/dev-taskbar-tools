@@ -1,11 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  THEME_PRESETS,
   accentColors,
   applyTheme,
   DEFAULT_ACCENT_COLOR,
+  DEFAULT_THEME_PRESET,
   parseAccent,
   parseThemeMode,
+  parseThemePreset,
   resolveTheme,
+  resolveThemePalette,
   themePalettes,
 } from "./themePalette";
 
@@ -36,11 +40,23 @@ describe("主题颜色", () => {
       vi.unstubAllGlobals();
     }
   });
-  it("未设置主题色时使用灰蓝色，已经保存的自定义颜色保持不变", () => {
+  it("未设置主题色时使用默认主题色，所有完整配色方案均可解析且保留自定义颜色", () => {
     expect(parseAccent(null)).toBe(DEFAULT_ACCENT_COLOR);
     expect(parseAccent("invalid")).toBe(DEFAULT_ACCENT_COLOR);
     expect(parseAccent("#8878d8")).toBe("#8878d8");
     expect(accentColors("#8878d8", "dark").solid).toBe("#8878d8");
+    expect(parseThemePreset(null)).toBe(DEFAULT_THEME_PRESET);
+    expect(parseThemePreset("unknown")).toBe(DEFAULT_THEME_PRESET);
+    expect(parseThemePreset("vscode")).toBe("vscode");
+    expect(THEME_PRESETS.length).toBeGreaterThanOrEqual(8);
+    for (const preset of THEME_PRESETS) {
+      expect(parseAccent(preset.accent)).toBe(preset.accent);
+      expect(parseThemePreset(preset.id)).toBe(preset.id);
+      for (const mode of ["light", "dark"] as const) {
+        const pal = resolveThemePalette(preset.id, mode);
+        for (const value of Object.values(pal)) expect(value).not.toContain("var(");
+      }
+    }
   });
   it("浅深主题使用同色系的可读文字，不改写按钮色", () => {
     expect(accentColors("#526d87", "light").foreground).toBe("#526d87");
@@ -58,7 +74,7 @@ describe("主题颜色", () => {
     for (const palette of Object.values(themePalettes))
       for (const value of Object.values(palette)) expect(value).not.toContain("var(");
     expect(themePalettes.light["surface-base"]).toBe("#ffffff");
-    expect(themePalettes.light["surface-muted"]).toBe("#edf0f4");
-    expect(themePalettes.dark["surface-base"]).toBe("#292d33");
+    expect(themePalettes.light["surface-muted"]).toBe("#f0f3f6");
+    expect(themePalettes.dark["surface-base"]).toBe("#161b22");
   });
 });

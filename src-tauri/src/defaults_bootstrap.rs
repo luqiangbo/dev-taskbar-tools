@@ -356,6 +356,12 @@ fn initialize_defaults_impl(
             crate::key_mapping::initialize(&app);
             progress.mapping = true;
         }
+        if let (Some(registry), Some(db)) = (
+            app.try_state::<crate::core::module::ModuleRegistry>(),
+            app.try_state::<crate::core::db::Database>(),
+        ) {
+            registry.init_all(&app, &db)?;
+        }
         stage(&app, generation, "运行功能就绪")?;
         progress.active = Some(build_id.clone());
         bootstrap.ready.store(true, Ordering::Release);

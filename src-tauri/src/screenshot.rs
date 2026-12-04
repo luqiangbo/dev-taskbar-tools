@@ -21,7 +21,10 @@ mod capture_window;
 mod clipboard;
 mod cursor_capture;
 pub(crate) mod element_detection;
+pub(crate) mod gif_recorder;
+pub(crate) mod region_capture;
 pub(crate) mod scheduled_capture;
+pub(crate) mod stitch;
 use capture::*;
 pub(crate) mod output;
 mod overlay;
@@ -551,6 +554,34 @@ pub fn close_overlay(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(target_os = "windows")]
+pub(crate) fn force_foreground_focus(window: &tauri::WebviewWindow) {
+    use windows::Win32::System::Threading::{AttachThreadInput, GetCurrentThreadId};
+    use windows::Win32::UI::Input::KeyboardAndMouse::SetFocus;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        BringWindowToTop, GetForegroundWindow, GetWindowThreadProcessId, SetForegroundWindow,
+    };
+
+    if let Ok(hwnd) = window.hwnd() {
+        unsafe {
+            let fg = GetForegroundWindow();
+            let fg_tid = if !fg.0.is_null() {
+                GetWindowThreadProcessId(fg, None)
+            } else {
+                0
+            };
+            let cur_tid = GetCurrentThreadId();
+            let attached = fg_tid != 0 && fg_tid != cur_tid && AttachThreadInput(cur_tid, fg_tid, true).as_bool();
+            let _ = BringWindowToTop(hwnd);
+            let _ = SetForegroundWindow(hwnd);
+            let _ = SetFocus(Some(hwnd));
+            if attached {
+                let _ = AttachThreadInput(cur_tid, fg_tid, false);
+            }
+        }
+    }
+}
+
 #[tauri::command]
 pub fn show_capture_overlay(
     app: AppHandle,
@@ -580,7 +611,11 @@ pub fn show_capture_overlay(
     let window = app
         .get_webview_window(&active_label)
         .ok_or_else(|| "Capture overlay is unavailable".to_string())?;
-    let shown = window.show().and_then(|_| window.set_focus());
+    let shown = window.show().and_then(|_| {
+        #[cfg(target_os = "windows")]
+        force_foreground_focus(&window);
+        window.set_focus()
+    });
     if let Err(error) = shown {
         drop(startup);
         startup::fail_startup(

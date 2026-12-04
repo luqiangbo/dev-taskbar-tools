@@ -19,6 +19,8 @@ const labels = {
   cpu: "CPU",
   memory: "内存",
   battery: "电池",
+  gpu_usage: "GPU",
+  gpu_vram: "显存",
 };
 const schemes = [
   { value: "capsule", label: "胶囊" },

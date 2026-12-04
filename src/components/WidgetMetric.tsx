@@ -13,6 +13,8 @@ const LABELS = {
   cpu: "CPU",
   memory: "内存",
   battery: "电池",
+  gpu_usage: "GPU",
+  gpu_vram: "显存",
 };
 
 function ResourceIcon({
@@ -28,13 +30,52 @@ function ResourceIcon({
         {LABELS[kind]}
       </span>
     );
-  const Icon = kind === "cpu" ? Cpu : kind === "battery" ? Battery : MemoryStick;
-  if (style === "outline")
+  if (style === "outline") {
+    if (kind === "gpu_usage") {
+      return (
+        <span className="wm-icon" aria-hidden="true">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.9"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <rect x="2.5" y="5.5" width="19" height="11.5" rx="2" />
+            <circle cx="9.5" cy="11.25" r="3" />
+            <circle cx="9.5" cy="11.25" r="0.6" fill="currentColor" stroke="none" />
+            <path d="M15.5 9h3M15.5 11.25h3M15.5 13.5h3" />
+            <path d="M6 17v2.5h5V17M14.5 17v2h3.5v-2" />
+          </svg>
+        </span>
+      );
+    }
+    if (kind === "gpu_vram") {
+      return (
+        <span className="wm-icon" aria-hidden="true">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.9"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <rect x="4" y="4" width="16" height="16" rx="3" />
+            <path d="M9 2v2M15 2v2M9 20v2M15 20v2" />
+            <path d="M8.75 8.75 12 15.75l3.25-7" />
+          </svg>
+        </span>
+      );
+    }
+    const Icon = kind === "cpu" ? Cpu : kind === "battery" ? Battery : MemoryStick;
     return (
       <span className="wm-icon" aria-hidden="true">
         <Icon />
       </span>
     );
+  }
   return (
     <span className="wm-icon" aria-hidden="true">
       <svg viewBox="0 0 24 24" fill="currentColor">
@@ -42,6 +83,16 @@ function ResourceIcon({
           <path
             fillRule="evenodd"
             d="M6 4h12v2h2v12h-2v2H6v-2H4V6h2V4zm2 4v8h8V8H8zM8 1h2v3H8zm6 0h2v3h-2zM8 20h2v3H8zm6 0h2v3h-2zM1 8h3v2H1zm0 6h3v2H1zm19-6h3v2h-3zm0 6h3v2h-3z"
+          />
+        ) : kind === "gpu_usage" ? (
+          <path
+            fillRule="evenodd"
+            d="M4 5h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2v2h-4v-2h-3v2.5H6V17H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zm5.5 2.75a3.25 3.25 0 1 0 0 6.5 3.25 3.25 0 0 0 0-6.5zm0 2a1.25 1.25 0 1 1 0 2.5 1.25 1.25 0 0 1 0-2.5zM15 8.5h4v1.5h-4V8.5zm0 2.75h4v1.5h-4v-1.5z"
+          />
+        ) : kind === "gpu_vram" ? (
+          <path
+            fillRule="evenodd"
+            d="M8 2h2v2h4V2h2v2h1a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3h-1v2h-2v-2h-4v2H8v-2H7a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h1V2zm.4 6.5h2.2l1.4 4.1 1.4-4.1h2.2l-2.6 7.2h-2L8.4 8.5z"
           />
         ) : kind === "battery" ? (
           <path fillRule="evenodd" d="M2 5h18v14H2V5zm3 3v8h12V8H5zm16 1h2v6h-2zM6 9h10v6H6z" />
@@ -128,9 +179,13 @@ export function WidgetMetric({
       ? status.cpu_usage
       : metric.kind === "battery"
         ? status.battery?.percentage
-        : status.memory_usage;
+        : metric.kind === "gpu_usage"
+          ? status.gpu_usage
+          : metric.kind === "gpu_vram"
+            ? status.gpu_vram_percent
+            : status.memory_usage;
   const usage = raw == null || !Number.isFinite(raw) ? null : Math.max(0, Math.min(100, raw));
-  const text = usage === null ? "—" : usage.toFixed(0) + "%";
+  const text = usage === null ? "—" : `${usage.toFixed(0)}%`;
   const color =
     usage === null
       ? "var(--text-secondary)"

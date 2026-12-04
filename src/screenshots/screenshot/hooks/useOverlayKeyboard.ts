@@ -169,7 +169,8 @@ export function useOverlayKeyboard(options: Options): void {
       composing = false;
     };
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (composing || event.isComposing || event.keyCode === 229) return;
+      if (event.isComposing || event.keyCode === 229) return;
+      if (composing && event.key !== "Escape") return;
       if (consumeEscapeForArrow(event, options.cancelArrow)) return;
       if (consumeEscapeForTransientPanel(event, options.dismissTransientPanel)) return;
       const target = event.target;
@@ -230,6 +231,7 @@ export function useOverlayKeyboard(options: Options): void {
       }
     };
     const onBlur = (): void => {
+      composing = false;
       if (options.canPeekOriginal) options.onPeekOriginalChange?.(false);
     };
     window.addEventListener("keydown", onKeyDown, true);

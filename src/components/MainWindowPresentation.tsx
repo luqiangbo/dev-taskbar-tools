@@ -3,6 +3,7 @@ import { App as AntApp } from "antd";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { useTheme } from "../ThemeContext";
+import { resolveThemePalette } from "../themePalette";
 import { windowResizeActivity } from "../windowResizeActivity";
 
 export async function toggleMainWindowMaximize() {
@@ -17,10 +18,10 @@ export async function toggleMainWindowMaximize() {
 
 /** Main-window-only appearance. Transparent capture and widget windows opt out. */
 export default function MainWindowPresentation() {
-  const { resolved, mode } = useTheme();
+  const { preset, resolved, mode } = useTheme();
   const { notification } = AntApp.useApp();
   const nativeWrites = useRef(Promise.resolve());
-  const background = resolved === "dark" ? "#202328" : "#f3f5f7";
+  const background = resolveThemePalette(preset, resolved)["window-bg"];
   useLayoutEffect(() => {
     const root = document.documentElement;
     root.dataset.mainWindow = "true";

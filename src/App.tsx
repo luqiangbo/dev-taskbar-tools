@@ -25,18 +25,22 @@ import {
   Tooltip,
   Typography,
 } from "antd";
+import { GithubOutlined } from "@ant-design/icons";
 import {
-  DashboardOutlined,
-  CameraOutlined,
-  GithubOutlined,
-  KeyOutlined,
-  FontSizeOutlined,
-  DesktopOutlined,
-  MoonOutlined,
-  SettingOutlined,
-  SunOutlined,
-} from "@ant-design/icons";
-import { Maximize2, Minimize2, Minus, X } from "lucide-react";
+  Camera,
+  Captions,
+  ClipboardList,
+  Keyboard,
+  LayoutDashboard,
+  Maximize2,
+  Minimize2,
+  Minus,
+  Moon,
+  PanelBottom,
+  Settings,
+  Sun,
+  X,
+} from "lucide-react";
 import { useTheme } from "./ThemeContext";
 import appIcon from "./assets/app-icon.png";
 import styles from "./App.module.scss";
@@ -75,6 +79,7 @@ const KeyVisualizerSettings = lazy(() =>
   loadView(() => import("./components/KeyVisualizerSettings")),
 );
 const ScreenshotSettings = lazy(() => loadView(() => import("./components/ScreenshotSettings")));
+const ClipboardHistory = lazy(() => loadView(() => import("./components/ClipboardHistory")));
 const WidgetSettings = lazy(() => loadView(() => import("./components/WidgetSettings")));
 const GeneralSettings = lazy(() => loadView(() => import("./components/GeneralSettings")));
 
@@ -88,12 +93,13 @@ interface PageItem {
 }
 
 const PAGES: PageItem[] = [
-  { key: "dashboard", label: "仪表盘", icon: <DashboardOutlined /> },
-  { key: "keymapper", label: "按键映射", icon: <KeyOutlined /> },
-  { key: "keyvisualizer", label: "按键展示", icon: <FontSizeOutlined /> },
-  { key: "screenshot", label: "截图", icon: <CameraOutlined /> },
-  { key: "widget", label: "任务栏挂件", icon: <DesktopOutlined /> },
-  { key: "settings", label: "全局设置", icon: <SettingOutlined /> },
+  { key: "dashboard", label: "仪表盘", icon: <LayoutDashboard size={16} strokeWidth={1.85} /> },
+  { key: "keymapper", label: "按键映射", icon: <Keyboard size={16} strokeWidth={1.85} /> },
+  { key: "keyvisualizer", label: "按键展示", icon: <Captions size={16} strokeWidth={1.85} /> },
+  { key: "screenshot", label: "截图", icon: <Camera size={16} strokeWidth={1.85} /> },
+  { key: "clipboard", label: "剪贴板历史", icon: <ClipboardList size={16} strokeWidth={1.85} /> },
+  { key: "widget", label: "任务栏挂件", icon: <PanelBottom size={16} strokeWidth={1.85} /> },
+  { key: "settings", label: "全局设置", icon: <Settings size={16} strokeWidth={1.85} /> },
 ];
 const menuItem = ({ key, label, icon }: PageItem) => ({
   key,
@@ -223,6 +229,7 @@ const STATIC_PAGES: Record<Exclude<PageKey, "screenshot">, ReactNode> = {
   dashboard: <ConnectedDashboard />,
   keymapper: <KeyMapper />,
   keyvisualizer: <KeyVisualizerSettings />,
+  clipboard: <ClipboardHistory />,
   widget: <WidgetSettings />,
   settings: <GeneralSettings />,
 };
@@ -452,7 +459,7 @@ export default function App() {
               selectedKeys={[activePage]}
               inlineCollapsed={compactNavigation}
               onClick={() => navigateTo("settings")}
-              items={[menuItem(PAGES[5])]}
+              items={PAGES.filter((page) => page.key === "settings").map(menuItem)}
               className={styles.bottomNav}
             />
           </aside>
@@ -486,7 +493,13 @@ export default function App() {
                 <Tooltip title={resolved === "dark" ? "切换浅色" : "切换深色"}>
                   <Button
                     aria-label="切换主题"
-                    icon={resolved === "dark" ? <SunOutlined /> : <MoonOutlined />}
+                    icon={
+                      resolved === "dark" ? (
+                        <Sun size={16} strokeWidth={1.85} />
+                      ) : (
+                        <Moon size={16} strokeWidth={1.85} />
+                      )
+                    }
                     type="text"
                     onClick={() => setMode(resolved === "dark" ? "light" : "dark")}
                   />

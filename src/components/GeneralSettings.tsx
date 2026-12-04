@@ -19,11 +19,12 @@ import {
   Spin,
   Space,
   Switch,
+  Tooltip,
   Typography,
 } from "antd";
 
 import { useTheme } from "../ThemeContext";
-import { DEFAULT_ACCENT_COLOR } from "../themePalette";
+import { getThemePreset, THEME_PRESETS } from "../themePalette";
 import styles from "./components.module.scss";
 import { errorMessage, generalSettingsApi } from "../api/commands";
 
@@ -47,7 +48,8 @@ export default function GeneralSettings() {
 
   const [exportingDiagnostics, setExportingDiagnostics] = useState(false);
   const [version, setVersion] = useState("读取版本…");
-  const { accentColor, setAccentColor } = useTheme();
+  const { accentColor, preset, resolved, setAccentColor, setPreset } = useTheme();
+  const activePreset = getThemePreset(preset);
   const { notification } = AntApp.useApp();
 
   useEffect(() => {
@@ -212,13 +214,118 @@ export default function GeneralSettings() {
           </Col>
 
           <Col xs={24} lg={12} className={styles.settingsGridColumn}>
-            <Card className={`${styles.surfaceCard} ${styles.settingsGridCard}`} title="主题">
+            <Card className={`${styles.surfaceCard} ${styles.settingsGridCard}`} title="主题与整体配色">
               <div className={styles.settingsGroup}>
-                <div className={styles.settingRow}>
+                <div className={styles.settingCopy} style={{ marginBottom: 4 }}>
+                  <Text strong>整体配色方案</Text>
+                  <span className={styles.description}>
+                    同步切换背景、卡片、边框、图表与强调色，支持浅色与深色模式
+                  </span>
+                </div>
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "repeat(auto-fill, minmax(156px, 1fr))",
+                    gap: 8,
+                  }}
+                >
+                  {THEME_PRESETS.map((item) => {
+                    const selected = item.id === preset;
+                    const preview = item.palettes[resolved];
+                    return (
+                      <Tooltip key={item.id} title={item.description}>
+                        <button
+                          type="button"
+                          aria-label={`应用主题配色 ${item.name}`}
+                          aria-pressed={selected}
+                          onClick={() => setPreset(item.id)}
+                          style={{
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: 6,
+                            padding: "8px 10px",
+                            borderRadius: 8,
+                            border: selected
+                              ? "2px solid var(--accent)"
+                              : "1px solid var(--glass-border)",
+                            background: preview["window-bg"],
+                            color: preview["text-primary"],
+                            cursor: "pointer",
+                            textAlign: "left",
+                            boxShadow: selected ? "0 0 0 2px var(--accent-soft)" : "none",
+                          }}
+                        >
+                          <div
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              gap: 4,
+                              height: 22,
+                              padding: "3px 5px",
+                              borderRadius: 5,
+                              background: preview["surface-base"],
+                              border: `1px solid ${preview["glass-border"]}`,
+                            }}
+                          >
+                            <span
+                              style={{
+                                width: 14,
+                                height: 10,
+                                borderRadius: 3,
+                                background: item.accent,
+                              }}
+                            />
+                            <span
+                              style={{
+                                width: 10,
+                                height: 10,
+                                borderRadius: 3,
+                                background: preview["chart-secondary"],
+                              }}
+                            />
+                            <span
+                              style={{
+                                width: 10,
+                                height: 10,
+                                borderRadius: 3,
+                                background: preview["chart-warm"],
+                              }}
+                            />
+                            <span
+                              style={{
+                                marginLeft: "auto",
+                                width: 16,
+                                height: 4,
+                                borderRadius: 2,
+                                background: preview["text-tertiary"],
+                                opacity: 0.6,
+                              }}
+                            />
+                          </div>
+                          <div
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              justifyContent: "space-between",
+                              fontSize: 12,
+                              fontWeight: 600,
+                            }}
+                          >
+                            <span>{item.name}</span>
+                            {selected && (
+                              <span style={{ fontSize: 11, color: item.accent }}>当前</span>
+                            )}
+                          </div>
+                        </button>
+                      </Tooltip>
+                    );
+                  })}
+                </div>
+                <div className={styles.settingRow} style={{ marginTop: 6 }}>
                   <div className={styles.settingCopy}>
-                    <Text strong>主题色</Text>
+                    <Text strong>微调强调色</Text>
                     <span className={styles.description}>
-                      自定义按钮、选中状态和交互反馈的强调色
+                      在当前配色方案基础上自定义按钮与高亮色
                     </span>
                   </div>
                   <Space wrap size={8}>
@@ -226,14 +333,20 @@ export default function GeneralSettings() {
                       <ColorPicker
                         value={accentColor}
                         showText
+                        presets={[
+                          {
+                            label: "主题配色强调色",
+                            colors: THEME_PRESETS.map((item) => item.accent),
+                          },
+                        ]}
                         onChangeComplete={(color) => setAccentColor(color.toHexString())}
                       />
                     </Form.Item>
                     <Button
-                      disabled={accentColor.toLowerCase() === DEFAULT_ACCENT_COLOR}
-                      onClick={() => setAccentColor(DEFAULT_ACCENT_COLOR)}
+                      disabled={accentColor.toLowerCase() === activePreset.accent.toLowerCase()}
+                      onClick={() => setAccentColor(activePreset.accent)}
                     >
-                      恢复默认
+                      恢复方案默认色
                     </Button>
                   </Space>
                 </div>

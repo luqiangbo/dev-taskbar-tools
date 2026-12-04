@@ -207,6 +207,8 @@ pub struct CaptureExperience {
     pub radius: u32,
     pub border: u32,
     pub shadow: u32,
+    pub ruler: bool,
+    pub auto_translate_after_ocr: bool,
 }
 
 impl Default for CaptureExperience {
@@ -235,6 +237,8 @@ impl Default for CaptureExperience {
             radius: 0,
             border: 0,
             shadow: 0,
+            ruler: false,
+            auto_translate_after_ocr: false,
         }
     }
 }
@@ -249,6 +253,7 @@ mod capture_experience_tests {
         assert_eq!(config.experience.detection, "elements");
         assert_eq!(config.experience.region_limit, 10);
         assert_eq!(config.experience.pin_history_limit, 20);
+        assert!(!config.experience.ruler);
         assert!(config.experience.restore_pins);
         assert!(!config.experience.remember_tool);
         assert_eq!(config.experience.radius, 0);

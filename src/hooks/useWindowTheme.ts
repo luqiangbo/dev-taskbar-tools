@@ -4,19 +4,26 @@ import { listen } from "@tauri-apps/api/event";
 import {
   ACCENT_COLOR_KEY,
   THEME_KEY,
+  THEME_PRESET_KEY,
   THEME_CHANGED,
   applyTheme,
+  getThemePreset,
   parseAccent,
   parseThemeMode,
+  parseThemePreset,
   resolveTheme,
 } from "../themePalette";
 
 export function useWindowTheme() {
   const uiFont = useUiFont();
-  const read = () => ({
-    mode: parseThemeMode(localStorage.getItem(THEME_KEY)),
-    accentColor: parseAccent(localStorage.getItem(ACCENT_COLOR_KEY)),
-  });
+  const read = () => {
+    const preset = parseThemePreset(localStorage.getItem(THEME_PRESET_KEY));
+    return {
+      mode: parseThemeMode(localStorage.getItem(THEME_KEY)),
+      preset,
+      accentColor: parseAccent(localStorage.getItem(ACCENT_COLOR_KEY), getThemePreset(preset).accent),
+    };
+  };
   const [preferences, setPreferences] = useState(read);
   const [systemDark, setSystemDark] = useState(
     () => matchMedia("(prefers-color-scheme: dark)").matches,
@@ -26,11 +33,21 @@ export function useWindowTheme() {
     const update = () => {
       const next = read();
       setPreferences((previous) =>
-        previous.mode === next.mode && previous.accentColor === next.accentColor ? previous : next,
+        previous.mode === next.mode &&
+        previous.preset === next.preset &&
+        previous.accentColor === next.accentColor
+          ? previous
+          : next,
       );
     };
     const storage = (event: StorageEvent) => {
-      if (event.key === null || event.key === THEME_KEY || event.key === ACCENT_COLOR_KEY) update();
+      if (
+        event.key === null ||
+        event.key === THEME_KEY ||
+        event.key === THEME_PRESET_KEY ||
+        event.key === ACCENT_COLOR_KEY
+      )
+        update();
     };
     const system = () => setSystemDark(media.matches);
     let disposed = false;
@@ -55,8 +72,8 @@ export function useWindowTheme() {
   }, []);
   const resolved = resolveTheme(preferences.mode, systemDark);
   useLayoutEffect(
-    () => applyTheme(resolved, preferences.accentColor),
-    [resolved, preferences.accentColor],
+    () => applyTheme(resolved, preferences.accentColor, preferences.preset),
+    [resolved, preferences.accentColor, preferences.preset],
   );
   return {
     ...preferences,

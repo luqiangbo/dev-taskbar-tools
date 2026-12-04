@@ -214,6 +214,71 @@ interface CommandContract {
   get_tray_menu_state: { args: undefined; result: { mappingEnabled: boolean } };
   run_tray_menu_action: { args: { action: string }; result: void };
   hide_tray_menu: { args: undefined; result: void };
+  list_clipboard_items: {
+    args: { filter?: string; query?: string; limit?: number };
+    result: import("../types").ClipboardItem[];
+  };
+  get_clipboard_config: { args: undefined; result: import("../types").ClipboardConfig };
+  update_clipboard_config: {
+    args: { config: import("../types").ClipboardConfig };
+    result: import("../types").ClipboardConfig;
+  };
+  toggle_clipboard_favorite: { args: { id: string }; result: boolean };
+  delete_clipboard_item: { args: { id: string }; result: void };
+  clear_unfavorited_clipboard: { args: undefined; result: number };
+  copy_clipboard_item: { args: { id: string }; result: boolean };
+  record_ocr_clipboard_entry: {
+    args: { text: string; sourceApp?: string };
+    result: import("../types").ClipboardItem | null;
+  };
+  get_clipboard_thumbnail: { args: { id: string }; result: unknown };
+  get_clipboard_image: { args: { id: string }; result: unknown };
+  list_pin_groups: { args: undefined; result: import("../types").PinGroup[] };
+  create_pin_group: { args: { name: string; color?: string }; result: import("../types").PinGroup };
+  delete_pin_group: { args: { groupId: string }; result: void };
+  assign_pin_group: { args: { pinId: string; groupId?: string | null }; result: void };
+  set_pin_group_visibility: { args: { groupId: string; visible: boolean }; result: number };
+  close_pin_group: { args: { groupId: string }; result: number };
+  start_delayed_screenshot: { args: { delaySecs: number }; result: void };
+  open_region_capture_bar: {
+    args: {
+      generation: number;
+      mode: "long_screenshot" | "gif_record";
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+    };
+    result: RegionCaptureStatus;
+  };
+  get_region_capture_status: { args: undefined; result: RegionCaptureStatus };
+  start_region_capture: { args: undefined; result: RegionCaptureStatus };
+  pause_region_capture: { args: undefined; result: RegionCaptureStatus };
+  capture_region_step: { args: undefined; result: RegionCaptureStatus };
+  set_region_capture_fps: { args: { fps: number }; result: RegionCaptureStatus };
+  set_region_capture_preview_open: { args: { open: boolean }; result: void };
+  get_region_capture_preview: { args: undefined; result: ArrayBuffer };
+  reset_region_capture: { args: undefined; result: RegionCaptureStatus };
+  finish_region_capture: { args: undefined; result: RegionCaptureStatus };
+  save_region_capture: { args: undefined; result: boolean };
+  copy_region_capture: { args: undefined; result: boolean };
+  pin_region_capture: { args: undefined; result: string };
+  cancel_region_capture: { args: undefined; result: void };
+}
+
+export interface RegionCaptureStatus {
+  sessionId: number;
+  mode: "long_screenshot" | "gif_record";
+  phase: "idle" | "ready" | "running" | "paused" | "encoding" | "done" | "error";
+  width: number;
+  height: number;
+  frameCount: number;
+  elapsedMs: number;
+  fps: number;
+  previewRevision: number;
+  byteSize: number | null;
+  notice: string | null;
+  error: string | null;
 }
 
 export type CommandName = keyof CommandContract;

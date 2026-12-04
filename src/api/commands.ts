@@ -1,5 +1,11 @@
 import { copyBinaryPayload } from "../screenshots/screenshot/utils/binaryPayload";
-import type { KeyMapping, KeyVisualizerConfig, ScreenshotConfig, WidgetConfig } from "../types";
+import type {
+  ClipboardConfig,
+  KeyMapping,
+  KeyVisualizerConfig,
+  ScreenshotConfig,
+  WidgetConfig,
+} from "../types";
 import { invokeCommand } from "./ipc";
 import { logOperation, logRead } from "../components/runtimeLogging";
 import { startScreenshot } from "../components/captureStartupRuntime";
@@ -20,6 +26,8 @@ export const MAIN_EVENTS = {
   keyVisualizerEffectsStatus: "key-visualizer-effects-status",
   keyVisualizerMouse: "key-visualizer-mouse",
   keyVisualizerLocks: "key-visualizer-locks",
+  clipboardHistoryChanged: "clipboard-history-changed",
+  pinGroupsChanged: "pin-groups-changed",
 } as const;
 
 export function errorMessage(error: unknown): string {
@@ -152,4 +160,35 @@ export const keyVisualizerApi = {
 
 export const runtimeApi = {
   health: () => invokeCommand("get_runtime_health"),
+};
+
+export const clipboardApi = {
+  list: (filter = "all", query?: string, limit = 200) =>
+    invokeCommand("list_clipboard_items", { filter, query, limit }),
+  config: () => invokeCommand("get_clipboard_config"),
+  updateConfig: (config: ClipboardConfig) =>
+    logOperation("settings", "保存剪贴板历史设置", () =>
+      invokeCommand("update_clipboard_config", { config }),
+    ),
+  toggleFavorite: (id: string) => invokeCommand("toggle_clipboard_favorite", { id }),
+  delete: (id: string) => invokeCommand("delete_clipboard_item", { id }),
+  clearUnfavorited: () => invokeCommand("clear_unfavorited_clipboard"),
+  copy: (id: string) => invokeCommand("copy_clipboard_item", { id }),
+  recordOcr: (text: string, sourceApp?: string) =>
+    invokeCommand("record_ocr_clipboard_entry", { text, sourceApp }),
+  thumbnail: async (id: string) =>
+    copyBinaryPayload(await invokeCommand("get_clipboard_thumbnail", { id })),
+  image: async (id: string) =>
+    copyBinaryPayload(await invokeCommand("get_clipboard_image", { id })),
+};
+
+export const pinGroupApi = {
+  list: () => invokeCommand("list_pin_groups"),
+  create: (name: string, color?: string) => invokeCommand("create_pin_group", { name, color }),
+  delete: (groupId: string) => invokeCommand("delete_pin_group", { groupId }),
+  assign: (pinId: string, groupId: string | null) =>
+    invokeCommand("assign_pin_group", { pinId, groupId }),
+  setVisibility: (groupId: string, visible: boolean) =>
+    invokeCommand("set_pin_group_visibility", { groupId, visible }),
+  closeGroup: (groupId: string) => invokeCommand("close_pin_group", { groupId }),
 };

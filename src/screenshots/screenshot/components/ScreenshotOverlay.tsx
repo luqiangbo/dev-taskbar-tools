@@ -70,6 +70,8 @@ import SelectionSizePanel, {
   SELECTION_SIZE_BADGE_SIZE,
   type AspectPreset,
 } from "./SelectionSizePanel";
+import { SelectionRuler } from "./SelectionRuler";
+import { ocrResultToMarkdown } from "./ocrToMarkdown";
 import {
   calculateSelectionSizePanelPosition,
   fitSelectionToAspectRatio,
@@ -1406,9 +1408,8 @@ function ScreenshotOverlay(): React.JSX.Element {
         window.innerWidth,
         window.innerHeight,
       );
-      enteredEditAt.current = allowDoubleClickCopy ? performance.now() : -Infinity;
-
       imageScaleRef.current = syncImageScale(image);
+      enteredEditAt.current = allowDoubleClickCopy ? performance.now() : -Infinity;
 
       beginEditing();
       setEditorReady(false);
@@ -1639,6 +1640,28 @@ function ScreenshotOverlay(): React.JSX.Element {
     recognizeSelection,
   );
   translationVisibleRef.current = translation.visible;
+  const autoTranslatedGenRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (
+      !experience.auto_translate_after_ocr ||
+      phase !== "editing" ||
+      !ocrPanel.result?.text.trim() ||
+      ocrRunning ||
+      translation.visible ||
+      translation.running
+    )
+      return;
+    const generation = captureGenerationRef.current;
+    if (autoTranslatedGenRef.current === generation) return;
+    autoTranslatedGenRef.current = generation;
+    translation.toggle();
+  }, [
+    experience.auto_translate_after_ocr,
+    ocrPanel.result,
+    ocrRunning,
+    phase,
+    translation,
+  ]);
   const hoveredTranslationPairRef = useRef<{ original: string; translated: string } | null>(null);
   if (!translation.showingTranslated) hoveredTranslationPairRef.current = null;
   translationCanvasRef.current = translationExportBackground(
@@ -3836,9 +3859,27 @@ function ScreenshotOverlay(): React.JSX.Element {
     onError: setError,
   });
 
+  const rulerVisible = Boolean(
+    experience.ruler &&
+      selectionSizePanel &&
+      viewSelection &&
+      viewSelection.width >= 40 &&
+      viewSelection.height >= 40 &&
+      (phase === "selecting" || phase === "editing"),
+  );
+  const noticeBounds =
+    viewSelection && rulerVisible
+      ? {
+          x: viewSelection.x,
+          y: Math.max(0, viewSelection.y - 22),
+          width: viewSelection.width,
+          height: viewSelection.height + Math.min(viewSelection.y, 22),
+        }
+      : viewSelection;
+
   return (
     <CaptureNoticeScope
-      bounds={viewSelection}
+      bounds={noticeBounds}
       moving={adjustingRegion}
       className="screenshot-overlay"
       data-region-drag={selectionDrag.cursor ? "true" : undefined}
@@ -4802,17 +4843,47 @@ function ScreenshotOverlay(): React.JSX.Element {
           );
         })}
 
+      {experience.ruler &&
+        selectionSizePanel &&
+        viewSelection &&
+        (phase === "selecting" || phase === "editing") && (
+          <SelectionRuler
+            x={viewSelection.x}
+            y={viewSelection.y}
+            width={viewSelection.width}
+            height={viewSelection.height}
+            unitWidth={selectionSizePanel.size.width}
+            unitHeight={selectionSizePanel.size.height}
+          />
+        )}
+
       {selectionSizePanel && (phase === "selecting" || phase === "editing") && (
         <SelectionSizePanel
           size={selectionSizePanel.size}
           limits={selectionSizePanel.limits}
-          position={selectionSizePanel.position}
+          position={
+            rulerVisible &&
+            viewSelection &&
+            selectionSizePanel.position.top < viewSelection.y
+              ? {
+                  ...selectionSizePanel.position,
+                  top: Math.max(8, selectionSizePanel.position.top - 22),
+                }
+              : selectionSizePanel.position
+          }
           unit={captureSizeUnit}
           aspectPreset={aspectPreset}
           aspectRatio={aspectRatio}
           showInputs={phase === "editing"}
           editable={canAdjustRegion}
           savingUnit={screenshotConfigSaving}
+          rulerEnabled={experience.ruler}
+          onToggleRuler={() => {
+            void updateScreenshotConfig(
+              { experience: { ruler: !experience.ruler } },
+              "标尺开关保存失败",
+            );
+          }}
           onUnitChange={(unit) => {
             void updateScreenshotConfig({ capture_size_unit: unit }, "截图尺寸单位保存失败");
           }}
@@ -4920,6 +4991,27 @@ function ScreenshotOverlay(): React.JSX.Element {
                 <span className="ocr-result-panel__copy-error">{t.ocr.copyFailed}</span>
               )}
               <Button
+                className="ocr-result-panel__copy"
+                onClick={() => {
+                  const result = ocrPanel.result;
+                  if (!result) return;
+                  const markdown = ocrResultToMarkdown(result);
+                  void window.api
+                    .copyText(markdown)
+                    .then((ok) => {
+                      if (!ok) throw new Error("剪贴板未接受 Markdown");
+                      setOcrCopyState("copied");
+                      void invokeCommand("record_ocr_clipboard_entry", {
+                        text: markdown,
+                        sourceApp: "DockMapper Markdown",
+                      }).catch(() => {});
+                    })
+                    .catch(() => setOcrCopyState("failed"));
+                }}
+              >
+                复制 Markdown
+              </Button>
+              <Button
                 type="primary"
                 className="ocr-result-panel__copy"
                 disabled={ocrCopyState === "copied"}
@@ -4965,6 +5057,28 @@ function ScreenshotOverlay(): React.JSX.Element {
             canRedo={editorReady && editorHistoryState.canRedo}
             compact={compactToolbar}
             toolsDisabled={toolsLocked}
+            onLongScreenshot={() => {
+              const { scaleX, scaleY } = imageScaleRef.current;
+              void invokeCommand("open_region_capture_bar", {
+                generation: captureGenerationRef.current,
+                mode: "long_screenshot",
+                x: Math.round(selection.x * scaleX),
+                y: Math.round(selection.y * scaleY),
+                width: Math.max(16, Math.round(selection.width * scaleX)),
+                height: Math.max(16, Math.round(selection.height * scaleY)),
+              }).catch((err) => setError(`启动长截图失败：${String(err)}`));
+            }}
+            onGifRecord={() => {
+              const { scaleX, scaleY } = imageScaleRef.current;
+              void invokeCommand("open_region_capture_bar", {
+                generation: captureGenerationRef.current,
+                mode: "gif_record",
+                x: Math.round(selection.x * scaleX),
+                y: Math.round(selection.y * scaleY),
+                width: Math.max(16, Math.round(selection.width * scaleX)),
+                height: Math.max(16, Math.round(selection.height * scaleY)),
+              }).catch((err) => setError(`启动 GIF 录屏失败：${String(err)}`));
+            }}
             actionsDisabled={actionsLocked}
             busy={busy}
             confirmDisabled={actionsLocked}

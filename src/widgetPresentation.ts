@@ -19,7 +19,12 @@ export function widgetSpacing(layout: WidgetLayoutSettings, compact: boolean) {
 
 export function enabledWidgetMetrics(
   metrics: readonly WidgetMetricConfig[],
-  status: { cpu_usage?: number | null; battery?: unknown } | null,
+  status: {
+    cpu_usage?: number | null;
+    battery?: unknown;
+    gpu_usage?: number | null;
+    gpu_vram_percent?: number | null;
+  } | null,
 ) {
   return metrics.filter(
     (metric) =>

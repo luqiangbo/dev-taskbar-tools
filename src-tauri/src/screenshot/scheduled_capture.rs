@@ -3,6 +3,17 @@ use std::collections::HashMap;
 static REQUEST: AtomicU64 = AtomicU64::new(0);
 static REGIONS: LazyLock<Mutex<HashMap<u64, Rect>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
+#[tauri::command]
+pub fn start_delayed_screenshot(app: AppHandle, delay_secs: u64) -> Result<(), String> {
+    if delay_secs == 0 {
+        REQUEST.fetch_add(1, Ordering::SeqCst);
+        return Ok(());
+    }
+    let clamped = delay_secs.min(30);
+    trigger_delayed(&app, clamped * 1_000);
+    Ok(())
+}
+
 pub(crate) fn trigger_delayed(app: &AppHandle, delay_ms: u64) {
     let request = REQUEST.fetch_add(1, Ordering::SeqCst) + 1;
     let app = app.clone();

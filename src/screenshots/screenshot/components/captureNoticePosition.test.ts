@@ -47,4 +47,19 @@ describe("所有截图提示固定在右侧一个位置", () => {
     expect(captureNoticePosition(edge, metrics).left).toBe("1112px");
     expect(captureNoticePosition(null, metrics).left).toBe("1104px");
   });
+  it("顶部标尺开启时提示位于标尺上方且不与标尺重叠", () => {
+    const rulerHeight = 22;
+    const withRulerBounds = {
+      x: frame.x,
+      y: frame.y - rulerHeight,
+      width: frame.width,
+      height: frame.height + rulerHeight,
+    };
+    const topRuler = { x: frame.x, y: frame.y - rulerHeight, width: frame.width, height: 20 };
+    const notice = captureNoticePosition(withRulerBounds, metrics);
+    expect(notice.left).toBe("540px");
+    expect(overlaps(rect(notice), topRuler)).toBe(false);
+    expect(overlaps(rect(notice), frame)).toBe(false);
+    expect(parseFloat(notice.top) + metrics.height).toBeLessThanOrEqual(topRuler.y);
+  });
 });

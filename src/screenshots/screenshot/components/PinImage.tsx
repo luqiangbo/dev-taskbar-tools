@@ -30,6 +30,20 @@ export default function PinImage(): React.JSX.Element {
     passthrough: false,
   });
   const [menuOpen, setMenuOpen] = useState(false);
+  const [pinGroups, setPinGroups] = useState<import("../../../types").PinGroup[]>([]);
+  const currentGroup = pinGroups.find((group) => group.member_pin_ids.includes(pinId));
+  useEffect(() => {
+    if (!menuOpen) return;
+    let disposed = false;
+    void invokeCommand("list_pin_groups")
+      .then((list) => {
+        if (!disposed) setPinGroups(list);
+      })
+      .catch(() => {});
+    return () => {
+      disposed = true;
+    };
+  }, [menuOpen, pinId]);
   const imageUrlRef = useRef("");
   const mountedRef = useRef(true);
   const draftOptionsRef = useRef<PinOptions | null>(null);
@@ -329,6 +343,37 @@ export default function PinImage(): React.JSX.Element {
             label: "恢复上次关闭贴图",
             disabled: actionPending,
             onClick: () => void runPinCommand("restore_closed_pin"),
+          },
+          {
+            key: "group",
+            label: currentGroup ? `分组：${currentGroup.name}` : "分配到分组",
+            children: [
+              ...pinGroups.map((group) => ({
+                key: `group:${group.id}`,
+                label: group.id === currentGroup?.id ? `✓ ${group.name}` : group.name,
+                onClick: () => {
+                  void invokeCommand("assign_pin_group", { pinId, groupId: group.id })
+                    .then(() => setMenuOpen(false))
+                    .catch((error) => setOperationError(`分配分组失败：${String(error)}`));
+                },
+              })),
+              ...(currentGroup
+                ? [
+                    { type: "divider" as const },
+                    {
+                      key: "group:none",
+                      label: "移出当前分组",
+                      onClick: () => {
+                        void invokeCommand("assign_pin_group", { pinId, groupId: null })
+                          .then(() => setMenuOpen(false))
+                          .catch((error) => setOperationError(`移出分组失败：${String(error)}`));
+                      },
+                    },
+                  ]
+                : pinGroups.length === 0
+                  ? [{ key: "group:empty", label: "暂无分组（可在截图设置中新建）", disabled: true }]
+                  : []),
+            ],
           },
           {
             key: "copy",

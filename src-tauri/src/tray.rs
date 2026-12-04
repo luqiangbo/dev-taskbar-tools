@@ -12,6 +12,8 @@ enum TrayAction {
     QuickOcr,
     DelayedCapture,
     OpenHistory,
+    OpenClipboard,
+    OpenWidget,
     PinRecent,
     ToggleLatestPin,
     ToggleAllPins,
@@ -34,6 +36,8 @@ fn tray_action(id: &str) -> Option<TrayAction> {
         "quick_ocr" => Some(TrayAction::QuickOcr),
         "delayed_capture" => Some(TrayAction::DelayedCapture),
         "screenshot_history" => Some(TrayAction::OpenHistory),
+        "clipboard_history" => Some(TrayAction::OpenClipboard),
+        "widget_settings" => Some(TrayAction::OpenWidget),
         "pin_recent" => Some(TrayAction::PinRecent),
         "toggle_latest_pin" => Some(TrayAction::ToggleLatestPin),
         "toggle_all_pins" => Some(TrayAction::ToggleAllPins),
@@ -104,7 +108,7 @@ fn toggle_tray_menu(app: &tauri::AppHandle, position: PhysicalPosition<f64>) {
     let (menu_w, menu_h) = window
         .outer_size()
         .map(|s| (s.width as i32, s.height as i32))
-        .unwrap_or(((288.0 * scale).round() as i32, (360.0 * scale).round() as i32));
+        .unwrap_or(((288.0 * scale).round() as i32, (268.0 * scale).round() as i32));
 
     let monitor = window
         .available_monitors()
@@ -153,6 +157,22 @@ fn execute_action(app: &tauri::AppHandle, action: TrayAction) {
         TrayAction::QuickOcr => screenshot::start_quick_ocr_capture(app),
         TrayAction::DelayedCapture => screenshot::start_delayed_capture(app, 3_000),
         TrayAction::OpenHistory => screenshot::open_screenshot_history(app),
+        TrayAction::OpenClipboard => {
+            screenshot::show_main_window(app);
+            let _ = app.emit_to(
+                "main",
+                "navigate-main",
+                serde_json::json!({ "page": "clipboard" }),
+            );
+        }
+        TrayAction::OpenWidget => {
+            screenshot::show_main_window(app);
+            let _ = app.emit_to(
+                "main",
+                "navigate-main",
+                serde_json::json!({ "page": "widget" }),
+            );
+        }
         TrayAction::PinRecent => screenshot::pin_recent_screenshot(app),
         TrayAction::ToggleLatestPin => screenshot::toggle_latest_pin(app),
         TrayAction::ToggleAllPins => screenshot::toggle_all_pins(app),
@@ -265,6 +285,14 @@ mod tests {
         assert_eq!(
             tray_action("screenshot_history"),
             Some(TrayAction::OpenHistory)
+        );
+        assert_eq!(
+            tray_action("clipboard_history"),
+            Some(TrayAction::OpenClipboard)
+        );
+        assert_eq!(
+            tray_action("widget_settings"),
+            Some(TrayAction::OpenWidget)
         );
         assert_eq!(tray_action("pin_recent"), Some(TrayAction::PinRecent));
         assert_eq!(

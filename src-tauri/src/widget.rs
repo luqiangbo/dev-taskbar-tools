@@ -92,10 +92,9 @@ pub enum WidgetMetricKind {
     Upload,
     Download,
     Cpu,
-    #[doc(hidden)]
     CpuTemperature,
-    #[doc(hidden)]
     GpuUsage,
+    GpuVram,
     Memory,
     Battery,
     /// Kept only so configurations written by 1.1.0 preview builds can be
@@ -198,6 +197,22 @@ impl Default for WidgetConfig {
                     usage_scheme: MemoryScheme::Capsule,
                     icon_style: WidgetIconStyle::Outline,
                 },
+                WidgetMetricConfig {
+                    pair_with: Some(WidgetMetricKind::GpuVram),
+                    row_layout: WidgetRowLayout::Single,
+                    kind: WidgetMetricKind::GpuUsage,
+                    enabled: false,
+                    usage_scheme: UsageScheme::Capsule,
+                    icon_style: WidgetIconStyle::Outline,
+                },
+                WidgetMetricConfig {
+                    pair_with: Some(WidgetMetricKind::GpuUsage),
+                    row_layout: WidgetRowLayout::Single,
+                    kind: WidgetMetricKind::GpuVram,
+                    enabled: false,
+                    usage_scheme: UsageScheme::Capsule,
+                    icon_style: WidgetIconStyle::Outline,
+                },
             ],
             refresh_interval_secs: 1,
             network_interface: None,
@@ -274,7 +289,6 @@ impl WidgetConfig {
                 WidgetMetricKind::DiskIoLegacy
                     | WidgetMetricKind::Battery
                     | WidgetMetricKind::CpuTemperature
-                    | WidgetMetricKind::GpuUsage
             ) {
                 continue;
             }
@@ -296,15 +310,32 @@ impl WidgetConfig {
                 metric.icon_style = WidgetIconStyle::Outline;
             }
         }
+        let missing_gpu_pair = !normalized.iter().any(|item| {
+            matches!(
+                item.kind,
+                WidgetMetricKind::GpuUsage | WidgetMetricKind::GpuVram
+            )
+        });
         for kind in [
             WidgetMetricKind::Upload,
             WidgetMetricKind::Download,
             WidgetMetricKind::Cpu,
             WidgetMetricKind::Memory,
+            WidgetMetricKind::GpuUsage,
+            WidgetMetricKind::GpuVram,
         ] {
             if !normalized.iter().any(|item| item.kind == kind) {
+                let default_pair = if missing_gpu_pair {
+                    match kind {
+                        WidgetMetricKind::GpuUsage => Some(WidgetMetricKind::GpuVram),
+                        WidgetMetricKind::GpuVram => Some(WidgetMetricKind::GpuUsage),
+                        _ => None,
+                    }
+                } else {
+                    None
+                };
                 normalized.push(WidgetMetricConfig {
-                    pair_with: None,
+                    pair_with: default_pair,
                     row_layout: WidgetRowLayout::Single,
                     kind,
                     enabled: false,
@@ -495,8 +526,14 @@ mod tests {
         assert_eq!(saved["presets"][0]["metrics"][0]["kind"], "upload");
         assert!(!config.metrics.iter().any(|m| matches!(
             m.kind,
-            WidgetMetricKind::CpuTemperature | WidgetMetricKind::GpuUsage
+            WidgetMetricKind::Battery
+                | WidgetMetricKind::DiskIoLegacy
+                | WidgetMetricKind::CpuTemperature
         )));
+        for hw in [WidgetMetricKind::GpuUsage, WidgetMetricKind::GpuVram] {
+            let metric = config.metrics.iter().find(|m| m.kind == hw).unwrap();
+            assert!(!metric.enabled);
+        }
         let mut reopened: WidgetConfig = serde_json::from_value(saved.clone()).unwrap();
         reopened.normalize();
         assert_eq!(serde_json::to_value(reopened).unwrap(), saved);
@@ -583,10 +620,10 @@ mod tests {
         assert_eq!(reopened.metrics[0].row_layout, WidgetRowLayout::Single);
         assert_eq!(reopened.metrics[0].pair_with, None);
         assert_eq!(reopened.metrics[2].row_layout, WidgetRowLayout::Single);
-        assert!(!reopened.metrics.iter().any(|m| matches!(
-            m.kind,
-            WidgetMetricKind::CpuTemperature | WidgetMetricKind::GpuUsage
-        )));
+        assert!(!reopened
+            .metrics
+            .iter()
+            .any(|m| m.kind == WidgetMetricKind::CpuTemperature));
         assert_eq!(
             (reopened.layout.font_size, reopened.layout.icon_size),
             (16, 20)
@@ -726,8 +763,22 @@ mod tests {
                 (WidgetMetricKind::Download, true),
                 (WidgetMetricKind::Cpu, true),
                 (WidgetMetricKind::Memory, true),
+                (WidgetMetricKind::GpuUsage, false),
+                (WidgetMetricKind::GpuVram, false),
             ]
         );
+        let gpu = config
+            .metrics
+            .iter()
+            .find(|metric| metric.kind == WidgetMetricKind::GpuUsage)
+            .unwrap();
+        let vram = config
+            .metrics
+            .iter()
+            .find(|metric| metric.kind == WidgetMetricKind::GpuVram)
+            .unwrap();
+        assert_eq!(gpu.pair_with, Some(WidgetMetricKind::GpuVram));
+        assert_eq!(vram.pair_with, Some(WidgetMetricKind::GpuUsage));
     }
 
     #[test]
@@ -738,8 +789,11 @@ mod tests {
             ..WidgetConfig::default()
         };
         config.normalize();
-        assert_eq!(config.metrics.len(), 4);
-        assert!(config.metrics.iter().all(|metric| metric.enabled));
+        assert_eq!(config.metrics.len(), 6);
+        assert_eq!(
+            config.metrics.iter().filter(|metric| metric.enabled).count(),
+            4
+        );
         let memory = config
             .metrics
             .iter()
@@ -817,7 +871,7 @@ mod tests {
         )
         .unwrap();
         config.normalize();
-        assert_eq!(config.metrics.len(), 4);
+        assert_eq!(config.metrics.len(), 6);
         assert!(config
             .metrics
             .iter()
@@ -857,8 +911,8 @@ mod tests {
     #[test]
     fn removed_sensors_and_their_pairs_are_migrated_without_losing_supported_styles() {
         let mut config: WidgetConfig = serde_json::from_str(r#"{
-            "metrics":[{"kind":"cpu","enabled":true,"pair_with":"gpu_usage","usage_scheme":"ring"},{"kind":"gpu_usage","enabled":true,"pair_with":"cpu"},{"kind":"cpu_temperature","enabled":true}],
-            "presets":[{"name":"旧布局","metrics":[{"kind":"cpu_temperature","enabled":true},{"kind":"gpu_usage","enabled":true}]}]
+            "metrics":[{"kind":"cpu","enabled":true,"pair_with":"battery","usage_scheme":"ring"},{"kind":"battery","enabled":true,"pair_with":"cpu"},{"kind":"disk_io","enabled":true}],
+            "presets":[{"name":"旧布局","metrics":[{"kind":"battery","enabled":true},{"kind":"disk_io","enabled":true}]}]
         }"#).unwrap();
         config.normalize();
         assert_eq!(config.metrics[0].kind, WidgetMetricKind::Cpu);
@@ -868,7 +922,7 @@ mod tests {
             assert!(metrics.iter().any(|m| m.enabled));
             assert!(!metrics.iter().any(|m| matches!(
                 m.kind,
-                WidgetMetricKind::CpuTemperature | WidgetMetricKind::GpuUsage
+                WidgetMetricKind::Battery | WidgetMetricKind::DiskIoLegacy
             )));
         }
         let mut reopened: WidgetConfig =
@@ -882,7 +936,7 @@ mod tests {
     #[test]
     fn removed_only_enabled_sensor_restores_defaults_and_preserves_disabled_metric_style() {
         let mut config: WidgetConfig = serde_json::from_str(r#"{
-            "metrics":[{"kind":"cpu","enabled":false,"usage_scheme":"ring"},{"kind":"gpu_usage","enabled":true}]
+            "metrics":[{"kind":"cpu","enabled":false,"usage_scheme":"ring"},{"kind":"battery","enabled":true}]
         }"#).unwrap();
         config.normalize();
         assert_eq!(config.metrics[0].kind, WidgetMetricKind::Cpu);

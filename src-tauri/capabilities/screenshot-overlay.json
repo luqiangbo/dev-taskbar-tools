@@ -44,6 +44,8 @@
     "allow-get-screenshot-history-image",
     "allow-query-capture-elements",
     "allow-restore-closed-pin",
-    "allow-update-capture-preferences"
+    "allow-update-capture-preferences",
+    "allow-record-ocr-clipboard-entry",
+    "allow-open-region-capture-bar"
   ]
 }

@@ -41,6 +41,8 @@ const METRIC_LABELS = {
   cpu: "CPU",
   memory: "内存",
   battery: "电池",
+  gpu_usage: "GPU",
+  gpu_vram: "显存",
 } as const;
 export default function WidgetSettings() {
   const active = usePageActive();
