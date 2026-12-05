@@ -1,4 +1,5 @@
 import CaptureNotice, { CaptureNoticeScope } from "./CaptureNotice";
+import { saveDraft } from "../../../components/screenshotDraft";
 import type { QrDecodeResult } from "../../../api/screenshotTypes";
 import { QrResultOverlay } from "./QrResultOverlay";
 import { translationExportBackground } from "./translationAppearance";
@@ -68,7 +69,9 @@ import SelectionSizePanel, {
   type AspectPreset,
 } from "./SelectionSizePanel";
 import { SelectionRuler } from "./SelectionRuler";
-import { ocrResultToMarkdown } from "./ocrToMarkdown";
+import { SavePathPreset } from "./SavePathPreset";
+import type { FullScreenshot } from "../../../api/screenshotTypes";
+import { copyRecognizedOutput } from "./copyRecognizedOutput";
 import {
   calculateSelectionSizePanelPosition,
   fitSelectionToAspectRatio,
@@ -182,7 +185,7 @@ function ScreenshotOverlay(): React.JSX.Element {
   const shotViewportRef = useRef<HTMLDivElement>(null);
   const fullImageRef = useRef<HTMLImageElement | null>(null);
   const ocrAutoCopy = useRef<number | null>(null);
-  const quickOcrRef = useRef(false);
+  const captureMode = useRef<FullScreenshot["mode"]>("screenshot");
   const [ocrPanelOpen, setOcrPanelOpen] = useState(false);
   const [capturedCursor, setCapturedCursor] =
     useState<import("../../../api/screenshotTypes").FullScreenshot["cursor"]>(null);
@@ -247,6 +250,8 @@ function ScreenshotOverlay(): React.JSX.Element {
   const handleEditorError = useCallback(
     (message: string) => {
       setEditorReady(false);
+      setDraftSaving(false);
+      setDraftSaved(false);
       setEditorHistoryState(EMPTY_EDITOR_HISTORY);
       setEditorStatus("failed");
       setError(`${message}；仍可复制、保存或贴出未标注的原始截图`);
@@ -286,6 +291,8 @@ function ScreenshotOverlay(): React.JSX.Element {
   const [qrPending, setQrPending] = useState(false);
   const [qrError, setQrError] = useState("");
   const [ocrCopyState, setOcrCopyState] = useState<"idle" | "copied" | "failed">("idle");
+  const [draftSaving, setDraftSaving] = useState(false);
+  const [draftSaved, setDraftSaved] = useState(false);
   const ocrCopyResetTimer = useRef<number | null>(null);
   const [arrowStyle, setArrowStyle] = useState<ArrowStyle>("straight");
   const activeVisual = visuals[visualToolFor(tool) ?? "frame"];
@@ -692,22 +699,16 @@ function ScreenshotOverlay(): React.JSX.Element {
     ocrAutoCopy.current = null;
     const generation = captureGenerationRef.current;
     const result = ocrPanel.result;
-    const text = ocrPanel.result.text;
-    if (!text.trim()) {
-      setError("未识别到文字。");
-      return;
-    }
-    void window.api
-      .copyText(text)
-      .then((copied) => {
+    const markdown = captureMode.current === "ocr_markdown";
+    void copyRecognizedOutput(result, markdown, window.api.copyText)
+      .then(() => {
         if (generation !== captureGenerationRef.current || result !== ocrResultRef.current) return;
-        if (!copied) throw new Error("剪贴板未接受文字");
         setOcrCopyState("copied");
       })
       .catch((error) => {
         if (generation === captureGenerationRef.current && result === ocrResultRef.current) {
           setOcrCopyState("failed");
-          setError(`文字复制失败：${String(error)}`);
+          setError(String(error));
         }
       });
   }, [ocrPanel.result, ocrRunning, setError]);
@@ -773,7 +774,7 @@ function ScreenshotOverlay(): React.JSX.Element {
       historyImageRef.current = false;
       dismissOcr();
       setOcrPanelOpen(false);
-      quickOcrRef.current = shot.mode === "quick_ocr";
+      captureMode.current = shot.mode;
       captureGenerationRef.current = shot.generation;
       setCapturedCursor(shot.cursor ?? null);
       captureScreenRef.current = String(shot.screenId ?? shot.overlayLabel);
@@ -781,6 +782,8 @@ function ScreenshotOverlay(): React.JSX.Element {
       autoCopyRef.current = null;
       ocrAutoCopy.current = null;
       setEditorReady(false);
+      setDraftSaving(false);
+      setDraftSaved(false);
       setEditorHistoryState(EMPTY_EDITOR_HISTORY);
       setEditorStatus("loading");
       setEditorSelection({ tool: null, tools: [], count: 0 });
@@ -809,7 +812,12 @@ function ScreenshotOverlay(): React.JSX.Element {
       canvas.height = shot.imageHeight;
       imageScaleRef.current = syncImageScale(img);
       const initial = shot.initialSelection ? clampSelection(shot.initialSelection) : null;
-      paintBackground(initial ?? fullScreenCandidate(window.innerWidth, window.innerHeight), undefined, 0, !!initial);
+      paintBackground(
+        initial ?? fullScreenCandidate(window.innerWidth, window.innerHeight),
+        undefined,
+        0,
+        !!initial,
+      );
       captureReady();
       if (initial) enterEditMode(initial);
       await waitForOverlayPaint();
@@ -1017,7 +1025,10 @@ function ScreenshotOverlay(): React.JSX.Element {
   useAutomaticOcr(
     automaticOcrKey,
     () => {
-      if (quickOcrRef.current) ocrAutoCopy.current = captureGenerationRef.current;
+      if (captureMode.current === "quick_ocr" || captureMode.current === "ocr_markdown") {
+        ocrAutoCopy.current = captureGenerationRef.current;
+        if (captureMode.current === "ocr_markdown") setOcrPanelOpen(true);
+      }
       if (!ocrPanel.result) recognizeSelection();
     },
     dismissOcr,
@@ -1044,13 +1055,7 @@ function ScreenshotOverlay(): React.JSX.Element {
     if (autoTranslatedGenRef.current === generation) return;
     autoTranslatedGenRef.current = generation;
     translation.toggle();
-  }, [
-    experience.auto_translate_after_ocr,
-    ocrPanel.result,
-    ocrRunning,
-    phase,
-    translation,
-  ]);
+  }, [experience.auto_translate_after_ocr, ocrPanel.result, ocrRunning, phase, translation]);
   const hoveredTranslationPairRef = useRef<{ original: string; translated: string } | null>(null);
   if (!translation.showingTranslated) hoveredTranslationPairRef.current = null;
   translationCanvasRef.current = translationExportBackground(
@@ -1185,12 +1190,7 @@ function ScreenshotOverlay(): React.JSX.Element {
         recropSelection(fitted, baseline);
       }
     },
-    [
-      createRecropBaseline,
-      recropSelection,
-      selection,
-      setError,
-    ],
+    [createRecropBaseline, recropSelection, selection, setError],
   );
 
   function cancelArrowGesture() {
@@ -1626,7 +1626,8 @@ function ScreenshotOverlay(): React.JSX.Element {
                 outline: {
                   enabled: editorSelection.textStyle.strokeWidth > 0,
                   color: editorSelection.textStyle.strokeColor,
-                  width: editorSelection.textStyle.strokeWidth || annotationStyles.text.outline_width,
+                  width:
+                    editorSelection.textStyle.strokeWidth || annotationStyles.text.outline_width,
                 },
               }),
           ...(editorSelection.numberStyle === undefined
@@ -1806,7 +1807,7 @@ function ScreenshotOverlay(): React.JSX.Element {
     enter: enterEditMode,
     loadImage: (image) => {
       dismissOcr();
-      quickOcrRef.current = false;
+      captureMode.current = "screenshot";
       ocrAutoCopy.current = null;
       setOcrPanelOpen(false);
       historyImageRef.current = true;
@@ -1884,8 +1885,7 @@ function ScreenshotOverlay(): React.JSX.Element {
     experience.guides && (phase === "selecting" || adjustingRegion),
   );
   const captureLoupe = useCaptureLoupe({
-    enabled:
-      phase === "selecting" && !dragging && !adjustingRegion && !busy && !toolbarPopupOpen,
+    enabled: phase === "selecting" && !dragging && !adjustingRegion && !busy && !toolbarPopupOpen,
     allowArrowNudge: true,
     generation: captureGenerationRef.current,
     image: fullImageRef.current,
@@ -1914,11 +1914,11 @@ function ScreenshotOverlay(): React.JSX.Element {
 
   const rulerVisible = Boolean(
     experience.ruler &&
-      selectionSizePanel &&
-      viewSelection &&
-      viewSelection.width >= 40 &&
-      viewSelection.height >= 40 &&
-      (phase === "selecting" || phase === "editing"),
+    selectionSizePanel &&
+    viewSelection &&
+    viewSelection.width >= 40 &&
+    viewSelection.height >= 40 &&
+    (phase === "selecting" || phase === "editing"),
   );
   const noticeBounds =
     viewSelection && rulerVisible
@@ -2241,9 +2241,7 @@ function ScreenshotOverlay(): React.JSX.Element {
           size={selectionSizePanel.size}
           limits={selectionSizePanel.limits}
           position={
-            rulerVisible &&
-            viewSelection &&
-            selectionSizePanel.position.top < viewSelection.y
+            rulerVisible && viewSelection && selectionSizePanel.position.top < viewSelection.y
               ? {
                   ...selectionSizePanel.position,
                   top: Math.max(8, selectionSizePanel.position.top - 22),
@@ -2314,6 +2312,24 @@ function ScreenshotOverlay(): React.JSX.Element {
           {translation.feedback}
         </CaptureNotice>
       )}
+      {phase === "editing" &&
+        selection &&
+        shotReady &&
+        editorStatus !== "loading" &&
+        captureMode.current === "save_path" && (
+          <SavePathPreset
+            key={captureGenerationRef.current}
+            generation={captureGenerationRef.current}
+            exportPng={exportPng}
+            isCurrent={(() => {
+              const generation = captureGenerationRef.current;
+              const action = pendingAction.current;
+              return () =>
+                generation === captureGenerationRef.current && action === pendingAction.current;
+            })()}
+            close={cancelOverlay}
+          />
+        )}
       {phase === "editing" && ocrPanelOpen && ocrRunning && (
         <CaptureNotice progress>
           <Spin size="small" />
@@ -2326,7 +2342,11 @@ function ScreenshotOverlay(): React.JSX.Element {
           onMouseDown={(event) => event.stopPropagation()}
         >
           <div className="ocr-result-panel__header">
-            <strong>{t.ocr.title}</strong>
+            <strong>
+              {captureMode.current === "ocr_markdown" && ocrCopyState === "copied"
+                ? "识别完成，Markdown 已复制"
+                : t.ocr.title}
+            </strong>
             {ocrPanel.elapsedMs !== null && (
               <span className="ocr-result-panel__elapsed">
                 {t.ocr.completedIn(ocrPanel.elapsedMs)}
@@ -2370,18 +2390,29 @@ function ScreenshotOverlay(): React.JSX.Element {
                 onClick={() => {
                   const result = ocrPanel.result;
                   if (!result) return;
-                  const markdown = ocrResultToMarkdown(result);
-                  void window.api
-                    .copyText(markdown)
-                    .then((ok) => {
-                      if (!ok) throw new Error("剪贴板未接受 Markdown");
+                  const generation = captureGenerationRef.current;
+                  const current = () =>
+                    generation === captureGenerationRef.current && result === ocrResultRef.current;
+                  void copyRecognizedOutput(result, true, window.api.copyText)
+                    .then(async (markdown) => {
+                      if (!current()) return;
                       setOcrCopyState("copied");
-                      void invokeCommand("record_ocr_clipboard_entry", {
-                        text: markdown,
-                        sourceApp: "DockMapper Markdown",
-                      }).catch(() => {});
+                      try {
+                        await invokeCommand("record_ocr_clipboard_entry", {
+                          text: markdown,
+                          sourceApp: "DockMapper Markdown",
+                        });
+                      } catch (error) {
+                        if (current())
+                          setError(`Markdown 已复制，剪贴板历史记录失败：${String(error)}`);
+                      }
                     })
-                    .catch(() => setOcrCopyState("failed"));
+                    .catch((error) => {
+                      if (current()) {
+                        setOcrCopyState("failed");
+                        setError(String(error));
+                      }
+                    });
                 }}
               >
                 复制 Markdown
@@ -2506,6 +2537,29 @@ function ScreenshotOverlay(): React.JSX.Element {
             onSave={() => {
               void runCommittedImageAction(window.api.saveImage, "保存截图失败");
             }}
+            draftSaving={draftSaving}
+            draftSaved={draftSaved}
+            onSaveDraft={() => {
+              if (draftSaving || busy || !editorReady || !excalidrawEditorRef.current) return;
+              const generation = captureGenerationRef.current;
+              setDraftSaving(true);
+              setDraftSaved(false);
+              void (async () => {
+                try {
+                  const draft = excalidrawEditorRef.current!.exportDraft();
+                  const png = await exportPng();
+                  if (generation !== captureGenerationRef.current) return;
+                  await saveDraft(png, draft);
+                  if (generation === captureGenerationRef.current) setDraftSaved(true);
+                } catch (cause) {
+                  if (generation === captureGenerationRef.current) {
+                    setError(`草稿保存失败：${String(cause)}`);
+                  }
+                } finally {
+                  if (generation === captureGenerationRef.current) setDraftSaving(false);
+                }
+              })();
+            }}
             onPin={() => {
               void runCommittedImageAction(window.api.pinImage, "贴图失败");
             }}
@@ -2532,24 +2586,26 @@ function ScreenshotOverlay(): React.JSX.Element {
               void runCommittedImageAction(window.api.copyImage, "复制截图失败");
             }}
           />
-          {!optionsTool && (translation.visible || translation.running) && primaryToolbarMeasured && (
-            <TranslationQuickBar
-              target={translation.target}
-              running={translation.running}
-              canCopyAll={translation.visible && translation.hasTranslatedBlocks}
-              onTargetChange={translation.switchTarget}
-              onCopyAll={() => translation.copyAllTranslated(window.api.copyText)}
-              anchorCenterX={
-                (toolbarLayout?.primary.left ?? 8) +
-                (primaryToolbarRef.current?.offsetWidth ?? 0) / 2
-              }
-              top={
-                (toolbarLayout?.primary.top ?? 8) + 48 < window.innerHeight - 44
-                  ? (toolbarLayout?.primary.top ?? 8) + 48
-                  : Math.max(8, (toolbarLayout?.primary.top ?? 8) - 42)
-              }
-            />
-          )}
+          {!optionsTool &&
+            (translation.visible || translation.running) &&
+            primaryToolbarMeasured && (
+              <TranslationQuickBar
+                target={translation.target}
+                running={translation.running}
+                canCopyAll={translation.visible && translation.hasTranslatedBlocks}
+                onTargetChange={translation.switchTarget}
+                onCopyAll={() => translation.copyAllTranslated(window.api.copyText)}
+                anchorCenterX={
+                  (toolbarLayout?.primary.left ?? 8) +
+                  (primaryToolbarRef.current?.offsetWidth ?? 0) / 2
+                }
+                top={
+                  (toolbarLayout?.primary.top ?? 8) + 48 < window.innerHeight - 44
+                    ? (toolbarLayout?.primary.top ?? 8) + 48
+                    : Math.max(8, (toolbarLayout?.primary.top ?? 8) - 42)
+                }
+              />
+            )}
           {optionsTool && (
             <ToolOptionsBar
               key={optionsTool}

@@ -126,3 +126,31 @@ describe("screenshot history view", () => {
     expect(responsiveHistoryColumnCount(8, { sm: true, lg: true })).toBe(8);
   });
 });
+
+it("按识别文字搜索中文短语和错误码，兼容未识别截图", () => {
+  const indexed = [{ ...entries[0], ocrText: "连接失败 Error E102", hasDraft: true }, entries[1]];
+  expect(
+    selectScreenshotHistory(indexed, { ...DEFAULT_SCREENSHOT_HISTORY_VIEW, query: "连接失败" }).map(
+      (x) => x.id,
+    ),
+  ).toEqual(["old"]);
+  expect(
+    selectScreenshotHistory(indexed, { ...DEFAULT_SCREENSHOT_HISTORY_VIEW, query: "失败 e102" }).map(
+      (x) => x.id,
+    ),
+  ).toEqual(["old"]);
+  expect(
+    selectScreenshotHistory(indexed, { ...DEFAULT_SCREENSHOT_HISTORY_VIEW, query: "草稿" }).map(
+      (x) => x.id,
+    ),
+  ).toEqual(["old"]);
+  expect(
+    selectScreenshotHistory(indexed, {
+      ...DEFAULT_SCREENSHOT_HISTORY_VIEW,
+      query: `${entries[1].width}x${entries[1].height}`,
+    }).map((x) => x.id),
+  ).toContain(entries[1].id);
+  expect(
+    selectScreenshotHistory(indexed, { ...DEFAULT_SCREENSHOT_HISTORY_VIEW, query: "不存在" }),
+  ).toEqual([]);
+});

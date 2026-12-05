@@ -253,48 +253,88 @@ fn find_by_hash(db: &Database, hash: &str) -> Result<Option<ClipboardItem>, Stri
     }
 }
 
+fn clipboard_kind_label(kind: &str) -> &'static str {
+    match kind {
+        "image" => "图片 image",
+        "code" => "代码 code",
+        "ocr" => "ocr 识别",
+        _ => "文本 text",
+    }
+}
+
+fn matches_clipboard_tokens(item: &ClipboardItem, tokens: &[String]) -> bool {
+    let content = item.content.to_lowercase();
+    let preview = item.preview.to_lowercase();
+    let source = item
+        .source_app
+        .as_deref()
+        .map(str::to_lowercase)
+        .unwrap_or_default();
+    let language = item
+        .language
+        .as_deref()
+        .map(str::to_lowercase)
+        .unwrap_or_default();
+    let kind_label = clipboard_kind_label(&item.kind);
+    tokens.iter().all(|token| {
+        content.contains(token)
+            || preview.contains(token)
+            || source.contains(token)
+            || language.contains(token)
+            || kind_label.contains(token)
+    })
+}
+
 pub fn list_items(
     db: &Database,
     filter: &str,
     query: Option<&str>,
     limit: u32,
 ) -> Result<Vec<ClipboardItem>, String> {
-    let limit = i64::from(limit.clamp(1, 500));
-    let trimmed_query = query.map(str::trim).filter(|q| !q.is_empty());
+    let max_items = limit.clamp(1, 500) as usize;
+    let tokens: Vec<String> = query
+        .map(str::trim)
+        .filter(|q| !q.is_empty())
+        .map(|q| {
+            q.split_whitespace()
+                .map(str::to_lowercase)
+                .filter(|t| !t.is_empty())
+                .collect()
+        })
+        .unwrap_or_default();
     let conn = db.lock()?;
 
-    if let Some(q) = trimmed_query {
-        // Quote each token for safe FTS5 prefix search (avoids FTS syntax errors on punctuation).
-        let fts_query = q
-            .split_whitespace()
-            .map(|token| format!("\"{}\"*", token.replace('"', "\"\"")))
-            .collect::<Vec<_>>()
-            .join(" ");
-        let (where_clause, bind_kind) = filter_clause(filter, "c.", 3);
+    if !tokens.is_empty() {
+        let (where_clause, bind_kind) = filter_clause(filter, "", 1);
         let sql = format!(
-            "SELECT c.id, c.kind, c.content, c.preview, c.language, c.image_path, c.width, c.height, c.byte_size, c.favorite, c.pinned, c.source_app, c.created_at, c.updated_at
-             FROM clipboard_items c
-             JOIN clipboard_items_fts f ON c.rowid = f.rowid
-             WHERE clipboard_items_fts MATCH ?1 {where_clause}
-             ORDER BY c.pinned DESC, c.updated_at DESC
-             LIMIT ?2"
+            "SELECT id, kind, content, preview, language, image_path, width, height, byte_size, favorite, pinned, source_app, created_at, updated_at
+             FROM clipboard_items
+             WHERE 1 = 1 {where_clause}
+             ORDER BY pinned DESC, updated_at DESC"
         );
         let mut stmt = conn
             .prepare(&sql)
             .map_err(|error| format!("构建剪贴板搜索查询失败：{error}"))?;
         let rows = if let Some(kind) = bind_kind {
-            stmt.query_map(params![fts_query, limit, kind], map_row)
+            stmt.query_map(params![kind], map_row)
         } else {
-            stmt.query_map(params![fts_query, limit], map_row)
+            stmt.query_map([], map_row)
         }
         .map_err(|error| format!("搜索剪贴板记录失败：{error}"))?;
-        let mut items = Vec::new();
+        let mut items = Vec::with_capacity(max_items.min(64));
         for row in rows {
-            items.push(row.map_err(|error| format!("读取搜索结果失败：{error}"))?);
+            let item = row.map_err(|error| format!("读取搜索结果失败：{error}"))?;
+            if matches_clipboard_tokens(&item, &tokens) {
+                items.push(item);
+                if items.len() >= max_items {
+                    break;
+                }
+            }
         }
         return Ok(items);
     }
 
+    let limit = max_items as i64;
     let (where_clause, bind_kind) = filter_clause(filter, "", 2);
     let sql = format!(
         "SELECT id, kind, content, preview, language, image_path, width, height, byte_size, favorite, pinned, source_app, created_at, updated_at
@@ -525,10 +565,21 @@ mod tests {
         assert_eq!(code_only.len(), 1);
         assert_eq!(code_only[0].id, code.id);
 
-        // FTS5 search finds code snippet.
-        let found = list_items(&db, "all", Some("hello"), 50).unwrap();
+        // Substring, CJK, multi-token, and source_app search all work reliably.
+        let found = list_items(&db, "all", Some("ello 42"), 50).unwrap();
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].id, code.id);
+
+        let by_app = list_items(&db, "all", Some("vscode rust"), 50).unwrap();
+        assert_eq!(by_app.len(), 1);
+        assert_eq!(by_app[0].id, code.id);
+
+        let cjk = record_text(&db, "登录接口报错连接超时", None, Some("Chrome"), &cfg, &dir)
+            .unwrap()
+            .unwrap();
+        let cjk_found = list_items(&db, "all", Some("报错 超时"), 50).unwrap();
+        assert_eq!(cjk_found.len(), 1);
+        assert_eq!(cjk_found[0].id, cjk.id);
 
         // Clearing unfavorited keeps favorite.
         clear_unfavorited(&db, &dir).unwrap();

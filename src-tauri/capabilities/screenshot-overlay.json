@@ -27,6 +27,7 @@
     "allow-copy-image",
     "allow-copy-text",
     "allow-save-image",
+    "allow-save-preset-png",
     "allow-pin-image",
     "allow-recognize-selection",
     "allow-decode-qr-selection",
@@ -46,6 +47,7 @@
     "allow-restore-closed-pin",
     "allow-update-capture-preferences",
     "allow-record-ocr-clipboard-entry",
-    "allow-open-region-capture-bar"
+    "allow-open-region-capture-bar",
+    "allow-create-screenshot-draft"
   ]
 }

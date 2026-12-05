@@ -28,6 +28,7 @@ import {
   FileText,
   LayoutGrid,
   ScanText,
+  Search,
   Settings,
   Star,
   Table2,
@@ -35,6 +36,8 @@ import {
 } from "lucide-react";
 import type { ClipboardConfig, ClipboardItem } from "../types";
 import { clipboardApi, errorMessage, MAIN_EVENTS } from "../api/commands";
+import { invokeCommand } from "../api/ipc";
+import ShortcutSelect from "./ShortcutSelect";
 import { usePageActive } from "./PageActivity";
 import styles from "./components.module.scss";
 
@@ -84,11 +87,7 @@ function kindTag(item: ClipboardItem) {
       </Tag>
     );
   }
-  return (
-    <Tag icon={<FileText size={14} />}>
-      文本
-    </Tag>
-  );
+  return <Tag icon={<FileText size={14} />}>文本</Tag>;
 }
 
 function ClipboardImagePreview({ id, compact = false }: { id: string; compact?: boolean }) {
@@ -144,6 +143,7 @@ export default function ClipboardHistory() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [config, setConfig] = useState<ClipboardConfig | null>(null);
   const [savingConfig, setSavingConfig] = useState(false);
+  const [shortcutError, setShortcutError] = useState<string | null>(null);
   const readRevision = useRef(0);
 
   const load = useCallback(async () => {
@@ -151,13 +151,15 @@ export default function ClipboardHistory() {
     setLoading(true);
     setLoadError(null);
     try {
-      const [list, cfg] = await Promise.all([
+      const [list, cfg, shortcutStatus] = await Promise.all([
         clipboardApi.list(filter, query),
         clipboardApi.config(),
+        invokeCommand("quick_paste_status"),
       ]);
       if (rev !== readRevision.current) return;
       setItems(list);
       setConfig(cfg);
+      setShortcutError(shortcutStatus);
     } catch (error) {
       if (rev === readRevision.current) setLoadError(errorMessage(error));
     } finally {
@@ -167,9 +169,12 @@ export default function ClipboardHistory() {
 
   useEffect(() => {
     if (!active) return;
-    const timer = window.setTimeout(() => {
-      void load();
-    }, query ? 180 : 0);
+    const timer = window.setTimeout(
+      () => {
+        void load();
+      },
+      query ? 180 : 0,
+    );
     return () => window.clearTimeout(timer);
   }, [active, load, query]);
 
@@ -233,6 +238,7 @@ export default function ClipboardHistory() {
     try {
       const saved = await clipboardApi.updateConfig(next);
       setConfig(saved);
+      if (patch.shortcut) setShortcutError(null);
     } catch (error) {
       notification.error({ message: "保存剪贴板设置失败", description: errorMessage(error) });
     } finally {
@@ -388,13 +394,22 @@ export default function ClipboardHistory() {
               </Button>
             </Space>
           </div>
-          <Input.Search
-            aria-label="搜索剪贴板历史"
-            placeholder="全文搜索文本、代码片段、OCR 结果…"
+          <Input
             allowClear
+            prefix={<Search size={14} />}
+            aria-label="搜索剪贴板历史"
+            placeholder="搜索文本、中文片段、代码、来源应用或类型（支持空格多关键词）…"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
+          {shortcutError && (
+            <Alert
+              type="warning"
+              showIcon
+              title="快速粘贴快捷键不可用"
+              description={shortcutError}
+            />
+          )}
           {config && !config.enabled && (
             <Alert
               type="warning"
@@ -419,7 +434,9 @@ export default function ClipboardHistory() {
           ) : items.length === 0 ? (
             <Empty
               image={Empty.PRESENTED_IMAGE_SIMPLE}
-              description={query ? "没有匹配的剪贴板记录" : "暂无剪贴板记录，复制文本、代码或图片后会自动保存"}
+              description={
+                query ? "没有匹配的剪贴板记录" : "暂无剪贴板记录，复制文本、代码或图片后会自动保存"
+              }
             />
           ) : viewMode === "table" ? (
             <Table
@@ -503,7 +520,14 @@ export default function ClipboardHistory() {
                         {item.preview}
                       </Text>
                     )}
-                    <div style={{ marginTop: 8, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <div
+                      style={{
+                        marginTop: 8,
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                      }}
+                    >
                       <Text type="secondary" style={{ fontSize: 11 }}>
                         {new Date(item.updated_at).toLocaleString()}
                       </Text>
@@ -529,6 +553,15 @@ export default function ClipboardHistory() {
       >
         {config && (
           <Space orientation="vertical" size="middle" style={{ width: "100%" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <span>快速粘贴快捷键</span>
+              <ShortcutSelect
+                value={config.shortcut}
+                disabled={savingConfig}
+                aria-label="快速粘贴快捷键"
+                onChange={(shortcut) => void saveConfig({ shortcut })}
+              />
+            </div>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <span>启用自动记录</span>
               <Switch

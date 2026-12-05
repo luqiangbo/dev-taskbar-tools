@@ -3,6 +3,8 @@ import type { CommandName } from "./ipc";
 // Kept as a literal tuple so TypeScript can prove every typed command is
 // represented in the Rust build manifest loaded from ipc-contract.json.
 export const IPC_COMMAND_NAMES = [
+  "create_screenshot_draft",
+  "get_screenshot_draft",
   "reset_app_settings",
   "set_app_autostart",
   "get_ui_font",
@@ -14,6 +16,8 @@ export const IPC_COMMAND_NAMES = [
   "translate_text",
   "translate_ocr_blocks",
   "update_capture_preferences",
+  "quick_paste_item",
+  "quick_paste_status",
   "list_clipboard_items",
   "get_clipboard_config",
   "update_clipboard_config",
@@ -92,6 +96,7 @@ export const IPC_COMMAND_NAMES = [
   "copy_image",
   "copy_text",
   "save_image",
+  "save_preset_png",
   "pin_image",
   "get_pin_image",
   "pin_image_ready",

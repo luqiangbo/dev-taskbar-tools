@@ -144,8 +144,13 @@ pub async fn recognize_screenshot_history(
     id: String,
 ) -> Result<crate::ocr::OcrTextResult, String> {
     let history = Arc::clone(&state.history);
-    let data = run_history_task(move || history.image(&id)).await?;
-    service.recognize(data).await
+    let image_id = id.clone();
+    let data = run_history_task(move || history.image(&image_id)).await?;
+    let result = service.recognize(data).await?;
+    let history = Arc::clone(&state.history);
+    let text = result.text.clone();
+    run_history_task(move || history.save_ocr_text(&id, &text)).await?;
+    Ok(result)
 }
 
 #[tauri::command]
@@ -159,4 +164,33 @@ pub async fn decode_qr_screenshot_history(
         crate::ocr::decode_qr(data)
     })
     .await
+}
+
+#[tauri::command]
+pub async fn create_screenshot_draft(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    result_image_id: String,
+    draft_image_id: String,
+) -> Result<history::ScreenshotHistorySummary, String> {
+    let result = state.images.get(&result_image_id)?;
+    let draft = state.images.get(&draft_image_id)?;
+    let history = Arc::clone(&state.history);
+    let summary = run_history_task(move || {
+        history.initialize()?;
+        history.create_with_draft(&result, Some(&draft))
+    })
+    .await?;
+    let _ = app.emit("screenshot-history-changed", ());
+    Ok(summary)
+}
+
+#[tauri::command]
+pub async fn get_screenshot_draft(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<tauri::ipc::Response, String> {
+    let history = Arc::clone(&state.history);
+    let bytes = run_history_task(move || history.draft(&id)).await?;
+    Ok(tauri::ipc::Response::new(bytes))
 }

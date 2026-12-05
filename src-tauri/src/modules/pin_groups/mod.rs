@@ -5,7 +5,7 @@ use crate::core::{
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicU64, Ordering};
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, State};
 
 static GROUP_ID_SEQ: AtomicU64 = AtomicU64::new(1);
 
@@ -204,7 +204,7 @@ pub fn assign_pin_group(
 
 #[tauri::command]
 pub fn set_pin_group_visibility(
-    app: AppHandle,
+    _app: AppHandle,
     db: State<'_, Database>,
     group_id: String,
     visible: bool,
@@ -212,11 +212,8 @@ pub fn set_pin_group_visibility(
     let members = group_member_ids(&db, &group_id)?;
     let mut affected = 0usize;
     for pin_id in members {
-        if let Some(window) = app.get_webview_window(&pin_id) {
-            let res = if visible { window.show() } else { window.hide() };
-            if res.is_ok() {
-                affected += 1;
-            }
+        if crate::screenshot::native_pin::set_visible(&pin_id, visible).is_ok() {
+            affected += 1;
         }
     }
     Ok(affected)
@@ -231,10 +228,13 @@ pub fn close_pin_group(
     let members = group_member_ids(&db, &group_id)?;
     let mut closed = 0usize;
     for pin_id in members {
-        if let Some(window) = app.get_webview_window(&pin_id) {
-            if window.close().is_ok() {
-                closed += 1;
-            }
+        if crate::screenshot::native_pin::exists(&pin_id) {
+            let app_clone = app.clone();
+            let id_clone = pin_id.clone();
+            tauri::async_runtime::spawn(async move {
+                let _ = crate::screenshot::close_pin_window(app_clone, id_clone).await;
+            });
+            closed += 1;
         }
     }
     Ok(closed)

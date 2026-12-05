@@ -1,5 +1,7 @@
 import {
+  lazy,
   memo,
+  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -9,6 +11,9 @@ import {
   useSyncExternalStore,
   type CSSProperties,
 } from "react";
+import { loadView } from "../utils/loadView";
+
+const ScreenshotDraftEditor = lazy(() => loadView(() => import("./ScreenshotDraftEditor")));
 import { captureStartup } from "./captureStartupRuntime";
 import { captureStarting } from "./captureStartup";
 import { listen } from "@tauri-apps/api/event";
@@ -20,6 +25,7 @@ import {
   QrCode,
   RotateCw,
   ScanText,
+  Search,
   Star,
   Trash2,
 } from "lucide-react";
@@ -98,6 +104,7 @@ interface HistoryCardProps {
   workingAction: HistoryAction | null;
   anyWorking: boolean;
   confirming: boolean;
+  onEdit: (id: string) => void;
   onCopy: (id: string) => void;
   onPin: (id: string) => void;
   onInspect: (id: string, kind: "ocr" | "qr") => void;
@@ -114,6 +121,7 @@ const HistoryCard = memo(function HistoryCard({
   anyWorking,
   confirming,
   onCopy,
+  onEdit,
   onPin,
   onInspect,
   onToggleFavorite,
@@ -141,7 +149,17 @@ const HistoryCard = memo(function HistoryCard({
           {entry.width} × {entry.height}
         </span>
       </div>
+      {entry.ocrText && (
+        <Text ellipsis title={entry.ocrText}>
+          {entry.ocrText}
+        </Text>
+      )}
       <div className={styles.historyActions}>
+        {entry.hasDraft && (
+          <Button size="small" disabled={loading || anyWorking} onClick={() => onEdit(entry.id)}>
+            继续编辑
+          </Button>
+        )}
         <Button
           type="text"
           size="small"
@@ -226,6 +244,7 @@ function ScreenshotHistory() {
   const isSm = useMediaQuery("(min-width: 576px)");
   const isLg = useMediaQuery("(min-width: 992px)");
   const { notification } = AntApp.useApp();
+  const [draftId, setDraftId] = useState<string | null>(null);
   const [entries, setEntries] = useState<ScreenshotHistorySummary[]>([]);
   const [view, setView] = useState(loadScreenshotHistoryView);
   const [loading, setLoading] = useState(true);
@@ -341,12 +360,7 @@ function ScreenshotHistory() {
   }, [refresh, scheduleRefresh, active]);
 
   const run = useCallback(
-    async (
-      id: string,
-      action: HistoryAction,
-      task: () => Promise<unknown>,
-      success?: string,
-    ) => {
+    async (id: string, action: HistoryAction, task: () => Promise<unknown>, success?: string) => {
       if (workingRef.current) return;
       workingRef.current = true;
       setWorking({ id, action });
@@ -378,7 +392,17 @@ function ScreenshotHistory() {
       if (kind === "ocr") {
         const result = await historyApi.recognize(id);
         if (recognitionRevision.current !== request) return;
-        setRecognition({ kind, id, loading: false, text: result.text.trim(), items: [], error: null });
+        setEntries((current) =>
+          current.map((entry) => (entry.id === id ? { ...entry, ocrText: result.text } : entry)),
+        );
+        setRecognition({
+          kind,
+          id,
+          loading: false,
+          text: result.text.trim(),
+          items: [],
+          error: null,
+        });
       } else {
         const result = await historyApi.decodeQr(id);
         if (recognitionRevision.current !== request) return;
@@ -423,9 +447,7 @@ function ScreenshotHistory() {
         "favorite",
         async () => {
           const updated = await historyApi.favorite(entry.id, !entry.favorite);
-          setEntries((current) =>
-            current.map((item) => (item.id === updated.id ? updated : item)),
-          );
+          setEntries((current) => current.map((item) => (item.id === updated.id ? updated : item)));
         },
         entry.favorite ? "已取消收藏" : "已收藏",
       );
@@ -476,6 +498,25 @@ function ScreenshotHistory() {
             >
               开始截图
             </Button>
+          </div>
+          <div className={styles.historySearchRow}>
+            <Input
+              allowClear
+              prefix={<Search size={14} />}
+              aria-label="搜索截图历史"
+              placeholder="搜索截图文字、日期（如 2026-12-06）、尺寸（如 1920x1080）、草稿、收藏…"
+              value={view.query ?? ""}
+              onChange={(event) =>
+                setView((current) => ({ ...current, query: event.target.value }))
+              }
+              suffix={
+                entries.length > 0 ? (
+                  <Text type="secondary" style={{ fontSize: 12 }}>
+                    已识别 {entries.filter((e) => e.ocrText?.trim()).length}/{entries.length}
+                  </Text>
+                ) : undefined
+              }
+            />
           </div>
           <Form component="div" layout="vertical" className={styles.historyToolbar}>
             <Form.Item label="排序" htmlFor="history-sort" className={styles.historyControl}>
@@ -554,7 +595,8 @@ function ScreenshotHistory() {
                     const removed = await historyApi.clearUnfavorited();
                     setEntries((current) => current.filter((item) => item.favorite));
                     notification.success({
-                      message: removed > 0 ? `已清理 ${removed} 条未收藏截图` : "没有可清理的未收藏截图",
+                      message:
+                        removed > 0 ? `已清理 ${removed} 条未收藏截图` : "没有可清理的未收藏截图",
                     });
                   })
                 }
@@ -580,6 +622,24 @@ function ScreenshotHistory() {
         </div>
       </ConfigProvider>
 
+      {draftId && (
+        <Suspense
+          fallback={
+            <Modal open footer={null} closable={false} title="继续编辑截图草稿">
+              <Spin tip="加载编辑器…">
+                <div style={{ height: 180 }} />
+              </Spin>
+            </Modal>
+          }
+        >
+          <ScreenshotDraftEditor
+            key={draftId}
+            id={draftId}
+            close={() => setDraftId(null)}
+            saved={() => void refresh()}
+          />
+        </Suspense>
+      )}
       {preferenceError && (
         <Alert
           type="warning"
@@ -624,7 +684,30 @@ function ScreenshotHistory() {
       ) : phase === "error" ? null : phase === "empty" ? (
         <Empty description="完成复制、保存或贴图后，截图会出现在这里" />
       ) : phase === "filtered" ? (
-        <Empty description="没有符合当前筛选条件的截图" />
+        <Empty
+          description={
+            view.query?.trim()
+              ? "没有匹配的截图（点击卡片上的文字识别图标可为截图建立文字索引）"
+              : "没有符合当前筛选条件的截图"
+          }
+        >
+          {(view.query?.trim() || view.filter !== "all" || view.startDate || view.endDate) && (
+            <Button
+              size="small"
+              onClick={() =>
+                setView((current) => ({
+                  ...current,
+                  query: "",
+                  filter: "all",
+                  startDate: "",
+                  endDate: "",
+                }))
+              }
+            >
+              重置筛选
+            </Button>
+          )}
+        </Empty>
       ) : (
         groups.map((group) => (
           <section
@@ -649,6 +732,7 @@ function ScreenshotHistory() {
                   workingAction={working?.id === entry.id ? working.action : null}
                   anyWorking={working !== null}
                   confirming={confirming === entry.id}
+                  onEdit={setDraftId}
                   onCopy={handleCopyCard}
                   onPin={handlePinCard}
                   onInspect={handleInspectCard}
@@ -710,7 +794,10 @@ function ScreenshotHistory() {
             message="识别失败"
             description={recognition.error}
             action={
-              <Button size="small" onClick={() => void inspectHistory(recognition.id, recognition.kind)}>
+              <Button
+                size="small"
+                onClick={() => void inspectHistory(recognition.id, recognition.kind)}
+              >
                 重试
               </Button>
             }
@@ -730,11 +817,7 @@ function ScreenshotHistory() {
                 readOnly
                 value={item}
                 addonAfter={
-                  <Button
-                    type="link"
-                    size="small"
-                    onClick={() => void copyRecognizedText(item)}
-                  >
+                  <Button type="link" size="small" onClick={() => void copyRecognizedText(item)}>
                     复制
                   </Button>
                 }
@@ -742,7 +825,11 @@ function ScreenshotHistory() {
             ))}
           </Space>
         ) : (
-          <Input.TextArea value={recognition.text} readOnly autoSize={{ minRows: 4, maxRows: 14 }} />
+          <Input.TextArea
+            value={recognition.text}
+            readOnly
+            autoSize={{ minRows: 4, maxRows: 14 }}
+          />
         )}
       </Modal>
     </div>

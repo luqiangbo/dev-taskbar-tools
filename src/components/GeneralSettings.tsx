@@ -168,7 +168,7 @@ export default function GeneralSettings() {
   return (
     <div className={`${styles.page} ${!screens.lg ? styles.responsiveCompact : ""}`}>
       <Form form={form} layout="vertical" className={styles.settingsForm}>
-        <Row gutter={[screens.lg ? 12 : 8, 8]} align="stretch">
+        <Row gutter={[screens.lg ? 12 : 8, 12]} align="stretch">
           <Col xs={24} lg={12} className={styles.settingsGridColumn}>
             <Card className={`${styles.surfaceCard} ${styles.settingsGridCard}`} title="通用">
               <div className={styles.settingsGroup}>

@@ -17,6 +17,7 @@ export function screenshotHistoryPhase(
 }
 
 export interface ScreenshotHistoryView {
+  query?: string;
   sort: HistorySort;
   filter: HistoryFilter;
   columns: number;
@@ -111,6 +112,31 @@ export function groupScreenshotHistory(entries: ScreenshotHistorySummary[]) {
   return [...groups].map(([date, entries]) => ({ date, entries }));
 }
 
+function matchesScreenshotQuery(entry: ScreenshotHistorySummary, rawQuery?: string): boolean {
+  const tokens = (rawQuery ?? "")
+    .trim()
+    .toLocaleLowerCase()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (tokens.length === 0) return true;
+  const date = new Date(entry.createdAtMs);
+  const dateStr = localDateKey(entry.createdAtMs);
+  const timeStr = `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+  const haystack = [
+    entry.ocrText ?? "",
+    dateStr,
+    timeStr,
+    `${entry.width}x${entry.height}`,
+    `${entry.width}×${entry.height}`,
+    entry.favorite ? "收藏 favorite" : "",
+    entry.hasDraft ? "草稿 可编辑 draft" : "",
+    entry.id,
+  ]
+    .join(" ")
+    .toLocaleLowerCase();
+  return tokens.every((token) => haystack.includes(token));
+}
+
 export function selectScreenshotHistory(
   entries: ScreenshotHistorySummary[],
   view: ScreenshotHistoryView,
@@ -118,6 +144,7 @@ export function selectScreenshotHistory(
   const filtered = entries.filter((entry) => {
     const date = localDateKey(entry.createdAtMs);
     return (
+      matchesScreenshotQuery(entry, view.query) &&
       (view.filter !== "favorite" || entry.favorite) &&
       (!view.startDate || date >= view.startDate) &&
       (!view.endDate || date <= view.endDate)

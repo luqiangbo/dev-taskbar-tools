@@ -18,7 +18,7 @@ export interface FullScreenshot {
   imageHeight: number;
   overlayLabel: string;
   windowCandidates: WindowCandidate[];
-  mode: "screenshot" | "quick_ocr";
+  mode: "screenshot" | "quick_ocr" | "save_path" | "ocr_markdown";
 }
 
 export interface WindowCandidate {
@@ -65,6 +65,8 @@ export interface QrDecodeResult {
 }
 
 export interface ScreenshotHistorySummary {
+  ocrText?: string;
+  hasDraft?: boolean;
   id: string;
   createdAtMs: number;
   width: number;

@@ -1,6 +1,7 @@
 import { Divider, Dropdown, type MenuProps } from "antd";
 import {
   Check,
+  FilePenLine,
   MoreHorizontal,
   Pin,
   QrCode,
@@ -112,6 +113,9 @@ interface AnnotationToolbarProps {
   onUndo: () => void;
   onRedo?: () => void;
   onSave: () => void;
+  onSaveDraft?: () => void;
+  draftSaving?: boolean;
+  draftSaved?: boolean;
   onPin: () => void;
   onLongScreenshot?: () => void;
   onGifRecord?: () => void;
@@ -142,6 +146,9 @@ const AnnotationToolbar = forwardRef<HTMLDivElement, AnnotationToolbarProps>(
       onUndo,
       onRedo,
       onSave,
+      onSaveDraft,
+      draftSaving = false,
+      draftSaved = false,
       onPin,
       onLongScreenshot,
       onGifRecord,
@@ -289,6 +296,17 @@ const AnnotationToolbar = forwardRef<HTMLDivElement, AnnotationToolbarProps>(
             >
               <Save {...iconProps} />
             </TooltipButton>
+            {onSaveDraft && (
+              <TooltipButton
+                label={draftSaved ? "草稿已保存到历史" : "保存可编辑草稿"}
+                loading={draftSaving}
+                active={draftSaved}
+                disabled={toolsDisabled || actionsDisabled || draftSaving}
+                onClick={onSaveDraft}
+              >
+                <FilePenLine {...iconProps} />
+              </TooltipButton>
+            )}
             <TooltipButton
               label="贴图"
               disabled={actionsDisabled || confirmDisabled}

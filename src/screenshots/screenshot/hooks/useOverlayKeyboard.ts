@@ -151,6 +151,22 @@ export function overlayKeyAction(
       };
       if (tools[key]) return `tool:${tools[key]}`;
     }
+    if (!modifier && !event.altKey && !event.shiftKey && options.tool !== "picker" && options.changeTool) {
+      const singleKeyTools: Record<string, string> = {
+        v: "select",
+        r: "rect",
+        o: "ellipse",
+        a: "arrow",
+        l: "line",
+        p: "pen",
+        m: "mosaic",
+        t: "text",
+        n: "number",
+        e: "eraser",
+        i: "picker",
+      };
+      if (singleKeyTools[key]) return `tool:${singleKeyTools[key]}`;
+    }
   }
   if (modifier && key === "z" && options.phase === "editing")
     return event.shiftKey ? "redo" : "undo";

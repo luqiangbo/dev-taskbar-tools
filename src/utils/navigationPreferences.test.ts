@@ -13,11 +13,16 @@ describe("重新打开配置中心", () => {
       expect(parseNavigationPreferences(raw)).toEqual({ page: "dashboard", tab: "history" });
     }
   });
-  it("恢复截图设置标签", () => {
+  it("恢复截图设置与贴图管理标签", () => {
     expect(parseNavigationPreferences('{"page":"screenshot","tab":"settings"}')).toEqual({
       page: "screenshot",
       tab: "settings",
     });
+    expect(parseNavigationPreferences('{"page":"screenshot","tab":"pins"}')).toEqual({
+      page: "screenshot",
+      tab: "pins",
+    });
+    expect(isMainNavigation({ page: "screenshot", tab: "pins" })).toBe(true);
   });
   it("接受外部截图入口并拒绝未知页面", () => {
     expect(isMainNavigation({ page: "screenshot", tab: "history" })).toBe(true);

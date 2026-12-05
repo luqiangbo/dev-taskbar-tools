@@ -117,6 +117,7 @@
     "allow-open-screenshot-history-preview",
     "allow-restore-closed-pin",
     "allow-get-pin-restore-error",
+    "allow-quick-paste-status",
     "allow-list-clipboard-items",
     "allow-get-clipboard-config",
     "allow-update-clipboard-config",
@@ -133,6 +134,10 @@
     "allow-assign-pin-group",
     "allow-set-pin-group-visibility",
     "allow-close-pin-group",
-    "allow-start-delayed-screenshot"
+    "allow-start-delayed-screenshot",
+    "allow-create-screenshot-draft",
+    "allow-get-screenshot-draft",
+    "allow-upload-image",
+    "allow-release-image"
   ]
 }

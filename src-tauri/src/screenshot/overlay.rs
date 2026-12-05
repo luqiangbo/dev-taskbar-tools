@@ -178,7 +178,7 @@ pub(super) fn handle_start_quick_ocr(app: &AppHandle) -> Result<u64, String> {
     handle_start_capture_with_mode(app, CaptureMode::QuickOcr, None, None, false)
 }
 
-fn handle_start_capture_with_mode(
+pub(super) fn handle_start_capture_with_mode(
     app: &AppHandle,
     mode: CaptureMode,
     selection: Option<Rect>,
@@ -327,11 +327,12 @@ fn handle_start_capture_with_mode(
             return;
         }
         tracing::info!(target: "dock_mapper::capture", generation, "Native capture started");
-        let result = capture_active_screen(&worker_app, generation, screen, any_window_hidden)
-            .map(|mut capture| {
+        let result = capture_active_screen(&worker_app, generation, screen, any_window_hidden).map(
+            |mut capture| {
                 capture.mode = mode;
                 capture
-            });
+            },
+        );
         // WebView creation must not block a synchronous command or the UI event loop.
         let result = result.and_then(|capture| {
             if !worker_app

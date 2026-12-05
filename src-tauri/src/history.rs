@@ -30,10 +30,15 @@ pub struct ScreenshotHistorySummary {
     pub height: u32,
     pub favorite: bool,
     pub total_bytes: u64,
+    #[serde(default)]
+    pub ocr_text: String,
+    #[serde(default)]
+    pub has_draft: bool,
 }
 
 pub struct HistoryStore {
     root: PathBuf,
+    metadata_write: std::sync::Mutex<()>,
     initialized: std::sync::atomic::AtomicBool,
     initialization: std::sync::Mutex<()>,
     generation: AtomicU64,
@@ -53,6 +58,7 @@ impl HistoryStore {
     pub fn deferred(root: PathBuf) -> Self {
         Self {
             root,
+            metadata_write: std::sync::Mutex::new(()),
             initialized: std::sync::atomic::AtomicBool::new(false),
             initialization: std::sync::Mutex::new(()),
             generation: AtomicU64::new(0),
@@ -91,6 +97,21 @@ impl HistoryStore {
     }
 
     pub fn create(&self, result: &[u8]) -> Result<ScreenshotHistorySummary, String> {
+        self.create_with_draft(result, None)
+    }
+
+    pub fn draft(&self, id: &str) -> Result<Vec<u8>, String> {
+        self.require_ready()?;
+        self.summary(id)?;
+        fs::read(self.entry_path(id)?.join("draft.bin"))
+            .map_err(|error| format!("读取截图草稿失败：{error}"))
+    }
+
+    pub fn create_with_draft(
+        &self,
+        result: &[u8],
+        draft: Option<&[u8]>,
+    ) -> Result<ScreenshotHistorySummary, String> {
         self.require_ready()?;
         let (width, height) = png_dimensions(result)?;
         let thumbnail = match create_thumbnail(result) {
@@ -110,6 +131,9 @@ impl HistoryStore {
 
         let result = (|| {
             write_synced(&temporary_dir.join(RESULT_FILE), result)?;
+            if let Some(draft) = draft {
+                write_synced(&temporary_dir.join("draft.bin"), draft)?;
+            }
             if let Some(thumbnail) = thumbnail.as_deref() {
                 if let Err(error) = write_synced(&temporary_dir.join(THUMBNAIL_FILE), thumbnail) {
                     tracing::warn!(target: "dock_mapper::history", %error, "写入截图历史缩略图失败");
@@ -121,7 +145,9 @@ impl HistoryStore {
                 width,
                 height,
                 favorite: false,
-                total_bytes: result.len() as u64,
+                total_bytes: result.len() as u64 + draft.map_or(0, |bytes| bytes.len() as u64),
+                ocr_text: String::new(),
+                has_draft: draft.is_some(),
             };
             write_manifest(&temporary_dir.join(MANIFEST_FILE), &summary, false)?;
             fs::rename(&temporary_dir, &final_dir)
@@ -186,11 +212,26 @@ impl HistoryStore {
         Ok(thumbnail)
     }
 
+    pub fn save_ocr_text(&self, id: &str, text: &str) -> Result<(), String> {
+        self.require_ready()?;
+        let _guard = self
+            .metadata_write
+            .lock()
+            .map_err(|_| "截图历史写入状态损坏")?;
+        let mut summary = self.summary(id)?;
+        summary.ocr_text = text.to_string();
+        write_manifest(&self.entry_path(id)?.join(MANIFEST_FILE), &summary, true)
+    }
+
     pub fn set_favorite(
         &self,
         id: &str,
         favorite: bool,
     ) -> Result<ScreenshotHistorySummary, String> {
+        let _guard = self
+            .metadata_write
+            .lock()
+            .map_err(|_| "截图历史写入状态损坏")?;
         self.require_ready()?;
         let path = self.entry_path(id)?;
         let manifest_path = path.join(MANIFEST_FILE);
@@ -201,6 +242,10 @@ impl HistoryStore {
     }
 
     pub fn delete(&self, id: &str) -> Result<bool, String> {
+        let _guard = self
+            .metadata_write
+            .lock()
+            .map_err(|_| "截图历史写入状态损坏")?;
         let path = self.entry_path(id)?;
         if !path.exists() {
             return Ok(false);
@@ -482,6 +527,36 @@ mod tests {
             .write_to(&mut bytes, ImageFormat::Png)
             .unwrap();
         bytes.into_inner()
+    }
+
+    #[test]
+    fn recognized_text_survives_reopen_and_is_removed_with_image() {
+        let root = temporary_root("ocr-search");
+        let store = HistoryStore::new(root.clone()).unwrap();
+        let entry = store.create(&png()).unwrap();
+        store.save_ocr_text(&entry.id, "连接失败 E102").unwrap();
+        store.save_ocr_text(&entry.id, "连接成功 E200").unwrap();
+        let reopened = HistoryStore::new(root.clone()).unwrap();
+        assert_eq!(reopened.list().unwrap()[0].ocr_text, "连接成功 E200");
+        reopened.delete(&entry.id).unwrap();
+        assert!(reopened.save_ocr_text(&entry.id, "旧结果").is_err());
+        assert!(reopened.list().unwrap().is_empty());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn editable_draft_is_committed_with_image_and_reopens() {
+        let root = temporary_root("draft");
+        let store = HistoryStore::new(root.clone()).unwrap();
+        let entry = store
+            .create_with_draft(&png(), Some(b"scene-data"))
+            .unwrap();
+        let reopened = HistoryStore::new(root.clone()).unwrap();
+        assert!(reopened.list().unwrap()[0].has_draft);
+        assert_eq!(reopened.draft(&entry.id).unwrap(), b"scene-data");
+        reopened.delete(&entry.id).unwrap();
+        assert!(reopened.draft(&entry.id).is_err());
+        let _ = fs::remove_dir_all(root);
     }
 
     fn png() -> Vec<u8> {

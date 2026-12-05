@@ -5,7 +5,6 @@ mod autostart_reset;
 mod config;
 mod config_transaction;
 pub(crate) mod core;
-mod settings;
 mod defaults_bootstrap;
 mod diagnostics;
 mod dxgi_capture;
@@ -35,6 +34,7 @@ mod runtime_logs;
 mod sampling_metrics;
 mod scancode_mapper;
 mod screenshot;
+mod settings;
 mod startup_runtime;
 mod sys_monitor;
 mod taskbar;
@@ -116,6 +116,7 @@ pub fn run() {
         .manage(screenshot::region_capture::RegionCaptureState::default())
         .manage(history_preview::PreviewState::default())
         .manage(visualizer_effects::VisualizerEffectsRuntime::default())
+        .manage(modules::clipboard::quick_paste::QuickPaste::default())
         .manage(modules::clipboard::ClipboardRuntime::default())
         .setup(|app| {
             let result: Result<(), Box<dyn std::error::Error>> = (|| {
@@ -219,6 +220,8 @@ pub fn run() {
             history_preview::open_screenshot_history_preview,
             history_preview::get_screenshot_history_preview_session,
             history_preview::navigate_screenshot_history_preview,
+            history_commands::create_screenshot_draft,
+            history_commands::get_screenshot_draft,
             history_commands::list_screenshot_history,
             history_commands::get_screenshot_history_image,
             history_commands::get_screenshot_history_thumbnail,
@@ -261,6 +264,7 @@ pub fn run() {
             screenshot::output::copy_image,
             screenshot::output::copy_text,
             screenshot::output::save_image,
+            screenshot::output::save_preset_png,
             screenshot::pin_image,
             screenshot::get_pin_image,
             screenshot::pin_image_ready,
@@ -311,6 +315,8 @@ pub fn run() {
             key_visualizer::retry_key_visualizer,
             app_commands::get_minimize_to_tray,
             app_commands::set_minimize_to_tray,
+            modules::clipboard::quick_paste::quick_paste_item,
+            modules::clipboard::quick_paste::quick_paste_status,
             modules::clipboard::list_clipboard_items,
             modules::clipboard::get_clipboard_config,
             modules::clipboard::update_clipboard_config,
@@ -400,8 +406,8 @@ mod transaction_tests {
         assert_eq!(
             *registrations.lock().unwrap(),
             vec![
-                "Control+1+Control+3 -> Control+Shift+1+Control+Shift+3",
-                "Control+Shift+1+Control+Shift+3 -> Control+1+Control+3"
+                "Control+1+ -> Control+Shift+1+Control+Shift+3",
+                "Control+Shift+1+Control+Shift+3 -> Control+1+"
             ]
         );
     }

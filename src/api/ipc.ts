@@ -46,6 +46,11 @@ export interface NativeStartupStatus {
 }
 
 interface CommandContract {
+  create_screenshot_draft: {
+    args: { resultImageId: string; draftImageId: string };
+    result: ScreenshotHistorySummary;
+  };
+  get_screenshot_draft: { args: { id: string }; result: ArrayBuffer };
   set_app_autostart: { args: { enabled: boolean }; result: void };
   reset_app_settings: { args: undefined; result: number };
   get_ui_font: { args: undefined; result: string };
@@ -102,7 +107,10 @@ interface CommandContract {
   get_key_mapping_status: { args: { forceRefresh?: boolean }; result: KeyMappingStatus };
   sync_key_mappings: { args: { mappings: KeyMapping[] }; result: void };
   set_key_mapping_enabled: { args: { enabled: boolean }; result: void };
-  apply_scancode_map: { args: { expectedValue: string | null; expectedDraft: string }; result: void };
+  apply_scancode_map: {
+    args: { expectedValue: string | null; expectedDraft: string };
+    result: void;
+  };
   get_legacy_key_mappings: { args: undefined; result: LegacyMappingPreview };
   clear_legacy_key_mappings: { args: { expectedValue: string | null }; result: void };
   list_screenshot_history: { args: undefined; result: ScreenshotHistorySummary[] };
@@ -214,6 +222,9 @@ interface CommandContract {
   get_tray_menu_state: { args: undefined; result: { mappingEnabled: boolean } };
   run_tray_menu_action: { args: { action: string }; result: void };
   hide_tray_menu: { args: undefined; result: void };
+  save_preset_png: { args: { imageId: string; generation: number }; result: string };
+  quick_paste_item: { args: { id: string }; result: boolean };
+  quick_paste_status: { args: undefined; result: string | null };
   list_clipboard_items: {
     args: { filter?: string; query?: string; limit?: number };
     result: import("../types").ClipboardItem[];

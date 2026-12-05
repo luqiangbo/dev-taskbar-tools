@@ -483,6 +483,12 @@
           "markdownDescription": "Enables the create_pin_group command without any pre-configured scope."
         },
         {
+          "description": "Enables the create_screenshot_draft command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-create-screenshot-draft",
+          "markdownDescription": "Enables the create_screenshot_draft command without any pre-configured scope."
+        },
+        {
           "description": "Enables the create_screenshot_history command without any pre-configured scope.",
           "type": "string",
           "const": "allow-create-screenshot-history",
@@ -675,6 +681,12 @@
           "markdownDescription": "Enables the get_screenshot_config command without any pre-configured scope."
         },
         {
+          "description": "Enables the get_screenshot_draft command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-screenshot-draft",
+          "markdownDescription": "Enables the get_screenshot_draft command without any pre-configured scope."
+        },
+        {
           "description": "Enables the get_screenshot_history_image command without any pre-configured scope.",
           "type": "string",
           "const": "allow-get-screenshot-history-image",
@@ -855,6 +867,18 @@
           "markdownDescription": "Enables the query_capture_elements command without any pre-configured scope."
         },
         {
+          "description": "Enables the quick_paste_item command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-quick-paste-item",
+          "markdownDescription": "Enables the quick_paste_item command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the quick_paste_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-quick-paste-status",
+          "markdownDescription": "Enables the quick_paste_status command without any pre-configured scope."
+        },
+        {
           "description": "Enables the recognize_screenshot_history command without any pre-configured scope.",
           "type": "string",
           "const": "allow-recognize-screenshot-history",
@@ -967,6 +991,12 @@
           "type": "string",
           "const": "allow-save-pin-image",
           "markdownDescription": "Enables the save_pin_image command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the save_preset_png command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-save-preset-png",
+          "markdownDescription": "Enables the save_preset_png command without any pre-configured scope."
         },
         {
           "description": "Enables the save_region_capture command without any pre-configured scope.",
@@ -1311,6 +1341,12 @@
           "markdownDescription": "Denies the create_pin_group command without any pre-configured scope."
         },
         {
+          "description": "Denies the create_screenshot_draft command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-create-screenshot-draft",
+          "markdownDescription": "Denies the create_screenshot_draft command without any pre-configured scope."
+        },
+        {
           "description": "Denies the create_screenshot_history command without any pre-configured scope.",
           "type": "string",
           "const": "deny-create-screenshot-history",
@@ -1503,6 +1539,12 @@
           "markdownDescription": "Denies the get_screenshot_config command without any pre-configured scope."
         },
         {
+          "description": "Denies the get_screenshot_draft command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-screenshot-draft",
+          "markdownDescription": "Denies the get_screenshot_draft command without any pre-configured scope."
+        },
+        {
           "description": "Denies the get_screenshot_history_image command without any pre-configured scope.",
           "type": "string",
           "const": "deny-get-screenshot-history-image",
@@ -1683,6 +1725,18 @@
           "markdownDescription": "Denies the query_capture_elements command without any pre-configured scope."
         },
         {
+          "description": "Denies the quick_paste_item command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-quick-paste-item",
+          "markdownDescription": "Denies the quick_paste_item command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the quick_paste_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-quick-paste-status",
+          "markdownDescription": "Denies the quick_paste_status command without any pre-configured scope."
+        },
+        {
           "description": "Denies the recognize_screenshot_history command without any pre-configured scope.",
           "type": "string",
           "const": "deny-recognize-screenshot-history",
@@ -1795,6 +1849,12 @@
           "type": "string",
           "const": "deny-save-pin-image",
           "markdownDescription": "Denies the save_pin_image command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the save_preset_png command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-save-preset-png",
+          "markdownDescription": "Denies the save_preset_png command without any pre-configured scope."
         },
         {
           "description": "Denies the save_region_capture command without any pre-configured scope.",

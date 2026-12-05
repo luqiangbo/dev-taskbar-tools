@@ -173,4 +173,24 @@ describe("截图宿主快捷键", () => {
     expect(overlayKeyAction(event("Escape"), { ...options, tool: "picker" })).toBe("exit-picker");
     expect(overlayKeyAction(event("Escape"), { ...options, tool: "select" })).toBe("cancel");
   });
+
+  it("编辑阶段支持直觉单键切换标注工具，输入文字时不误触发", () => {
+    const tools = { ...options, changeTool: vi.fn() };
+    expect(overlayKeyAction(event("v"), tools)).toBe("tool:select");
+    expect(overlayKeyAction(event("r"), tools)).toBe("tool:rect");
+    expect(overlayKeyAction(event("o"), tools)).toBe("tool:ellipse");
+    expect(overlayKeyAction(event("a"), tools)).toBe("tool:arrow");
+    expect(overlayKeyAction(event("l"), tools)).toBe("tool:line");
+    expect(overlayKeyAction(event("p"), tools)).toBe("tool:pen");
+    expect(overlayKeyAction(event("m"), tools)).toBe("tool:mosaic");
+    expect(overlayKeyAction(event("t"), tools)).toBe("tool:text");
+    expect(overlayKeyAction(event("n"), tools)).toBe("tool:number");
+    expect(overlayKeyAction(event("e"), tools)).toBe("tool:eraser");
+    expect(overlayKeyAction(event("i"), tools)).toBe("tool:picker");
+    // 输入框或文字编辑中不触发单键切换
+    expect(overlayKeyAction(event("r"), tools, true)).toBeNull();
+    expect(overlayKeyAction(event("r"), { ...tools, isEditingText: () => true })).toBeNull();
+    // 带 Ctrl 修饰键时不走单键切换
+    expect(overlayKeyAction(event("t", true), { ...tools, pin: vi.fn() })).toBe("pin");
+  });
 });

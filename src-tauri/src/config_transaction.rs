@@ -38,6 +38,8 @@ where
         || previous_shortcuts.pin_shortcut != next_shortcuts.pin_shortcut
         || previous_shortcuts.history_shortcut != next_shortcuts.history_shortcut
         || previous_shortcuts.toggle_pin_shortcut != next_shortcuts.toggle_pin_shortcut
+        || previous_shortcuts.save_path_shortcut != next_shortcuts.save_path_shortcut
+        || previous_shortcuts.markdown_shortcut != next_shortcuts.markdown_shortcut
         || previous_shortcuts.quick_ocr_shortcut != next_shortcuts.quick_ocr_shortcut;
     if shortcuts_changed {
         apply(previous_shortcuts, next_shortcuts)?;

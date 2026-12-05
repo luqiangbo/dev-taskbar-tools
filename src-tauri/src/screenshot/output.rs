@@ -27,6 +27,42 @@ pub fn copy_png_bytes(data: &[u8]) -> Result<(), String> {
     clipboard::write_png(data)
 }
 
+pub(super) async fn save_png_with_dialog(app: &AppHandle, png: &[u8]) -> Result<bool, String> {
+    let screenshot_config = app
+        .state::<crate::AppState>()
+        .config
+        .lock()
+        .map_err(|_| "配置状态已损坏".to_string())?
+        .screenshot_config
+        .clone();
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis();
+    let filename = format!("{}-{stamp}.png", screenshot_config.filename_prefix);
+    let save_directory = screenshot_config.save_directory.clone();
+    let payload = png.to_vec();
+    tokio::task::spawn_blocking(move || -> Result<bool, String> {
+        let mut dialog = rfd::FileDialog::new()
+            .set_title("保存贴图")
+            .set_file_name(filename)
+            .add_filter("PNG Image", &["png"]);
+        if let Some(directory) = save_directory {
+            let directory = PathBuf::from(directory);
+            if directory.is_dir() {
+                dialog = dialog.set_directory(directory);
+            }
+        }
+        let Some(path) = dialog.save_file() else {
+            return Ok(false);
+        };
+        fs::write(path, &payload).map_err(|error| error.to_string())?;
+        Ok(true)
+    })
+    .await
+    .map_err(|error| format!("保存贴图失败：{error}"))?
+}
+
 pub fn pin_external_image(app: AppHandle, data: Vec<u8>) -> Result<String, String> {
     pin_image_impl(app, Arc::from(data.into_boxed_slice()), false)
 }
@@ -154,4 +190,68 @@ pub async fn save_pin_image(state: State<'_, AppState>, id: String) -> Result<bo
     })
     .await
     .map_err(|error| format!("保存贴图任务失败：{error}"))?
+}
+
+#[tauri::command]
+pub async fn save_preset_png(
+    app: AppHandle,
+    image_id: String,
+    generation: u64,
+) -> Result<String, String> {
+    use std::io::Write;
+    let state = app.state::<crate::AppState>();
+    let png = state.images.take(&image_id)?;
+    let config = state
+        .config
+        .lock()
+        .map_err(|_| "配置状态已损坏")?
+        .screenshot_config
+        .clone();
+    let directory = match config.save_directory {
+        Some(path) => PathBuf::from(path),
+        None => app
+            .path()
+            .picture_dir()
+            .map_err(|error| format!("读取图片目录失败：{error}"))?,
+    };
+    tokio::task::spawn_blocking(move || {
+        let state = app.state::<super::AppState>();
+        if state.capture_generation.load(Ordering::SeqCst) != generation {
+            return Err("截图已过期".into());
+        }
+        if !directory.is_absolute() || !directory.is_dir() {
+            return Err("截图保存目录不存在".into());
+        }
+        let stamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_millis();
+        let prefix = &config.filename_prefix;
+        if prefix.is_empty() || prefix.contains(['/', '\\', ':']) {
+            return Err("截图文件名前缀无效".into());
+        }
+        let path = directory.join(format!("{prefix}-{stamp}-{generation}.png"));
+        let mut file = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+            .map_err(|err| format!("创建 PNG 失败：{err}"))?;
+        if let Err(err) = file.write_all(&png).and_then(|()| file.sync_all()) {
+            drop(file);
+            let _ = fs::remove_file(&path);
+            return Err(format!("写入 PNG 失败：{err}"));
+        }
+        match app.state::<crate::AppState>().history.create(&png) {
+            Ok(_) => {
+                let _ = app.emit("screenshot-history-changed", ());
+            }
+            Err(error) => {
+                let _ = app.emit("screenshot-history-write-failed", &error);
+            }
+        }
+        remember_confirmed_image(&app, png);
+        Ok(path.to_string_lossy().into_owned())
+    })
+    .await
+    .map_err(|error| format!("保存 PNG 失败：{error}"))?
 }

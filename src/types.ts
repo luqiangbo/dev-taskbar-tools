@@ -46,7 +46,14 @@ export interface LegacyMappingPreview {
   waiting_restart: boolean;
 }
 export interface KeyMappingStatus {
-  state: "no_rules" | "running" | "paused" | "pending_write" | "legacy_blocked" | "restart_required" | "error";
+  state:
+    | "no_rules"
+    | "running"
+    | "paused"
+    | "pending_write"
+    | "legacy_blocked"
+    | "restart_required"
+    | "error";
   enabled: boolean;
   rule_count: number;
   error: string | null;
@@ -65,6 +72,8 @@ export interface ScreenshotConfig {
   history_shortcut: string;
   toggle_pin_shortcut: string;
   quick_ocr_shortcut: string;
+  save_path_shortcut: string;
+  markdown_shortcut: string;
   save_directory: string | null;
   filename_prefix: string;
   color_copy_format: "hex" | "rgb" | "hsl" | "hsv" | "css";
@@ -320,7 +329,14 @@ export interface SamplingTimingStats {
 }
 
 export interface ShortcutRuntimeStatus {
-  actionId: "capture" | "pin_recent" | "open_history" | "toggle_latest_pin" | "quick_ocr";
+  actionId:
+    | "capture"
+    | "pin_recent"
+    | "open_history"
+    | "toggle_latest_pin"
+    | "quick_ocr"
+    | "save_path"
+    | "ocr_markdown";
   action: string;
   shortcut: string;
   registered: boolean;

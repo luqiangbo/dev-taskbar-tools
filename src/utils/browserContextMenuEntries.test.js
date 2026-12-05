@@ -5,7 +5,7 @@ describe("全窗口右键策略入口", () => {
     for (const entry of [
       "main",
       "screenshot",
-      "pin",
+      "quick-paste",
       "history-preview",
       "widget",
       "key-visualizer",

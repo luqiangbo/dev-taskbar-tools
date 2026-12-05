@@ -1,6 +1,7 @@
 pub mod classifier;
 pub mod config;
 pub mod listener;
+pub mod quick_paste;
 pub mod store;
 
 use crate::core::{
@@ -53,8 +54,8 @@ impl AppModule for ClipboardModule {
     fn descriptor(&self) -> ModuleDescriptor {
         ModuleDescriptor {
             id: "clipboard",
-            capabilities: &["main"],
-            windows: &["main"],
+            capabilities: &["main", "quick-paste-window"],
+            windows: &["main", "quick-paste"],
             events: &["clipboard-history-changed"],
         }
     }
@@ -81,6 +82,7 @@ impl AppModule for ClipboardModule {
             .read_module_config::<ClipboardConfig>("clipboard")?
             .unwrap_or_default();
         cfg.normalize();
+        quick_paste::initialize(app, &cfg.shortcut);
         *runtime.config.lock().map_err(|_| "剪贴板配置状态已损坏")? = cfg;
 
         let active = ClipboardListener::start(
@@ -146,8 +148,18 @@ pub fn update_clipboard_config(
     mut config: ClipboardConfig,
 ) -> Result<ClipboardConfig, String> {
     config.normalize();
-    db.write_module_config("clipboard", &config)?;
-    *runtime.config.lock().map_err(|_| "剪贴板配置状态已损坏")? = config.clone();
+    let mut previous = runtime.config.lock().map_err(|_| "剪贴板配置状态已损坏")?;
+    let changed = previous.shortcut != config.shortcut;
+    if changed {
+        quick_paste::bind(&app, &config.shortcut)?;
+    }
+    if let Err(error) = db.write_module_config("clipboard", &config) {
+        if changed {
+            quick_paste::initialize(&app, &previous.shortcut);
+        }
+        return Err(error);
+    }
+    *previous = config.clone();
     let _ = app.emit("clipboard-history-changed", ());
     Ok(config)
 }
@@ -249,6 +261,25 @@ pub fn record_ocr_clipboard_entry(
         let _ = app.emit("clipboard-history-changed", ());
     }
     Ok(item)
+}
+
+pub(crate) fn record_ocr_entry_internal(
+    app: &AppHandle,
+    text: &str,
+    source_app: Option<&str>,
+) -> Result<(), String> {
+    let db = app.state::<Database>();
+    let runtime = app.state::<ClipboardRuntime>();
+    let cfg = runtime
+        .config
+        .lock()
+        .map_err(|_| "剪贴板配置状态已损坏")?
+        .clone();
+    let media_dir = runtime.media_dir()?;
+    if store::record_text(&db, text, Some("ocr"), source_app, &cfg, &media_dir)?.is_some() {
+        let _ = app.emit("clipboard-history-changed", ());
+    }
+    Ok(())
 }
 
 #[tauri::command]

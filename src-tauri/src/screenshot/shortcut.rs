@@ -19,15 +19,19 @@ pub(super) enum ShortcutAction {
     OpenHistory,
     ToggleLatestPin,
     QuickOcr,
+    SavePath,
+    OcrMarkdown,
 }
 
 impl ShortcutAction {
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 7] = [
         Self::Capture,
         Self::PinRecent,
         Self::OpenHistory,
         Self::ToggleLatestPin,
         Self::QuickOcr,
+        Self::SavePath,
+        Self::OcrMarkdown,
     ];
 
     pub(super) fn label(self) -> &'static str {
@@ -37,6 +41,8 @@ impl ShortcutAction {
             Self::OpenHistory => "打开截图历史",
             Self::ToggleLatestPin => "显隐最近贴图",
             Self::QuickOcr => "快速 OCR",
+            Self::SavePath => "保存 PNG 并复制路径",
+            Self::OcrMarkdown => "识别并复制 Markdown",
         }
     }
 
@@ -47,6 +53,8 @@ impl ShortcutAction {
             Self::OpenHistory => "open_history",
             Self::ToggleLatestPin => "toggle_latest_pin",
             Self::QuickOcr => "quick_ocr",
+            Self::SavePath => "save_path",
+            Self::OcrMarkdown => "ocr_markdown",
         }
     }
 }
@@ -97,12 +105,20 @@ pub(super) fn bindings(config: &ScreenshotConfig) -> Vec<(ShortcutAction, String
             config.toggle_pin_shortcut.clone(),
         ),
         (ShortcutAction::QuickOcr, config.quick_ocr_shortcut.clone()),
+        (ShortcutAction::SavePath, config.save_path_shortcut.clone()),
+        (
+            ShortcutAction::OcrMarkdown,
+            config.markdown_shortcut.clone(),
+        ),
     ]
 }
 
 pub(super) fn validate_bindings(config: &ScreenshotConfig) -> Result<(), String> {
     let mut values = HashSet::new();
     for (action, value) in bindings(config) {
+        if value.trim().is_empty() {
+            continue;
+        }
         if !values.insert(normalized_shortcut(&value)) {
             return Err(format!("{}快捷键与其他截图快捷键重复", action.label()));
         }
@@ -149,10 +165,31 @@ fn dispatch(app: &AppHandle, action: ShortcutAction) {
         ShortcutAction::OpenHistory => open_screenshot_history(app),
         ShortcutAction::ToggleLatestPin => toggle_latest_pin(app),
         ShortcutAction::QuickOcr => start_quick_ocr_capture(app),
+        ShortcutAction::SavePath | ShortcutAction::OcrMarkdown => {
+            let mode = if action == ShortcutAction::SavePath {
+                super::CaptureMode::SavePath
+            } else {
+                super::CaptureMode::OcrMarkdown
+            };
+            if let Err(error) = super::handle_start_capture_with_mode(app, mode, None, None, false)
+            {
+                super::startup::request_error(app, error);
+            }
+        }
     }
 }
 
 fn register_action(app: &AppHandle, action: ShortcutAction, shortcut: &str) -> Result<(), String> {
+    if shortcut.trim().is_empty() {
+        let state = app.state::<AppState>();
+        let mut registry = state
+            .shortcut_registry
+            .lock()
+            .map_err(|_| "快捷键状态已损坏".to_string())?;
+        registry.registered.remove(&action);
+        registry.errors.remove(&action);
+        return Ok(());
+    }
     let native_shortcut = tauri_shortcut(shortcut);
     if app
         .global_shortcut()
@@ -368,10 +405,8 @@ fn statuses_from_registry(
 }
 
 pub(super) fn register_initial(app: &AppHandle, config: &ScreenshotConfig) {
-    if let Err(error) = validate_bindings(config) {
-        tracing::error!(target: "dock_mapper::shortcut", %error, "截图快捷键配置无效");
-        return;
-    }
+    // Existing user bindings take precedence when an upgrade introduces a preset
+    // whose default is already in use. Report the conflict on that preset only.
     for (action, shortcut) in bindings(config) {
         if let Err(error) = register_action(app, action, &shortcut) {
             tracing::error!(
@@ -400,10 +435,17 @@ mod tests {
     }
 
     #[test]
-    fn defaults_cover_five_distinct_actions() {
+    fn defaults_focus_on_core_capture_and_pin_shortcuts() {
         let config = ScreenshotConfig::default();
         validate_bindings(&config).unwrap();
-        assert_eq!(bindings(&config).len(), 5);
+        assert_eq!(bindings(&config).len(), 7);
+        assert!(!config.shortcut.is_empty());
+        assert!(!config.pin_shortcut.is_empty());
+        assert!(!config.toggle_pin_shortcut.is_empty());
+        assert!(config.history_shortcut.is_empty());
+        assert!(config.quick_ocr_shortcut.is_empty());
+        assert!(config.save_path_shortcut.is_empty());
+        assert!(config.markdown_shortcut.is_empty());
     }
 
     #[test]

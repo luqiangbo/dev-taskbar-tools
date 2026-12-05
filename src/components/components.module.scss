@@ -380,6 +380,80 @@ $compact-radius: 10px;
   padding-block: 12px;
 }
 
+.pinCheatGroups {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+@media (max-width: 960px) {
+  .pinCheatGroups {
+    grid-template-columns: 1fr;
+  }
+}
+
+.pinCheatGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--glass-border);
+  border-radius: 10px;
+  background: var(--surface-subtle, rgba(127, 127, 127, 0.04));
+}
+
+.pinCheatGroupTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--glass-border);
+  font-size: 13px;
+}
+
+.pinCheatList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pinCheatRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 26px;
+}
+
+.pinCheatDesc {
+  font-size: 12px;
+  opacity: 0.88;
+}
+
+.pinCheatKeys {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.pinKbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  padding: 1px 6px;
+  font-size: 11px;
+  font-weight: 500;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  line-height: 1.5;
+  border: 1px solid var(--glass-border);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--surface-elevated, rgba(255, 255, 255, 0.08));
+}
+
 .shortcutList {
   display: flex;
   flex-direction: column;
@@ -541,6 +615,10 @@ $compact-radius: 10px;
 }
 
 .settingsForm {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+
   :global(.ant-form-item) {
     margin-bottom: 14px;
   }
@@ -791,6 +869,10 @@ $compact-radius: 10px;
   flex: 1 1 280px;
   flex-direction: column;
   gap: 3px;
+}
+
+.historySearchRow {
+  width: 100%;
 }
 
 .historyToolbar {
@@ -1153,7 +1235,11 @@ $compact-radius: 10px;
   .sectionHeader {
     flex-wrap: wrap;
   }
-  .historyToolbar {
+  .historySearchRow {
+  width: 100%;
+}
+
+.historyToolbar {
     gap: 8px;
   }
   .historyToolbar .historyControl {

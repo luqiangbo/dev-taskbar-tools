@@ -52,17 +52,19 @@ impl Drop for Closing {
 pub(super) async fn close(app: AppHandle, id: String) -> Result<(), String> {
     let _options = OPTION_QUEUE.lock().await;
     let _closing = Closing::begin(&id)?;
-    let window = app.get_webview_window(&id).ok_or("贴图窗口不存在")?;
-    window.set_enabled(false).map_err(|e| e.to_string())?;
+    if !native_pin::exists(&id) {
+        return Err("贴图窗口不存在".into());
+    }
+    native_pin::set_enabled(&id, false)?;
     let result = pin_archive::save(app.clone(), Some(id.clone())).await;
     if let Err(error) = result {
-        if let Err(enable) = window.set_enabled(true) {
+        if let Err(enable) = native_pin::set_enabled(&id, true) {
             tracing::warn!(%enable, "恢复贴图交互失败");
         }
         return Err(format!("贴图未关闭，保存失败：{error}"));
     }
-    if let Err(error) = window.destroy() {
-        if let Err(enable) = window.set_enabled(true) {
+    if let Err(error) = native_pin::destroy(&id) {
+        if let Err(enable) = native_pin::set_enabled(&id, true) {
             tracing::warn!(%enable, "恢复贴图交互失败");
         }
         return Err(format!("已保存贴图，但关闭窗口失败：{error}"));
@@ -74,6 +76,27 @@ pub(super) async fn close(app: AppHandle, id: String) -> Result<(), String> {
     Ok(())
 }
 
+pub(super) async fn destroy_permanently(app: AppHandle, id: String) -> Result<(), String> {
+    let _options = OPTION_QUEUE.lock().await;
+    let _closing = Closing::begin(&id)?;
+    if !native_pin::exists(&id) {
+        return Err("贴图窗口不存在".into());
+    }
+    native_pin::set_enabled(&id, false)?;
+    if let Err(error) = native_pin::destroy(&id) {
+        if let Err(enable) = native_pin::set_enabled(&id, true) {
+            tracing::warn!(%enable, "恢复贴图交互失败");
+        }
+        return Err(format!("销毁贴图窗口失败：{error}"));
+    }
+    app.state::<AppState>()
+        .pin_runtime
+        .lock_or_recover()
+        .remove(&id);
+    pin_archive::schedule(app);
+    Ok(())
+}
+
 fn enabled(app: &AppHandle, value: bool) {
     let ids = app
         .state::<AppState>()
@@ -82,8 +105,8 @@ fn enabled(app: &AppHandle, value: bool) {
         .order
         .clone();
     for id in ids {
-        if let Some(window) = app.get_webview_window(&id) {
-            if let Err(error) = window.set_enabled(value) {
+        if native_pin::exists(&id) {
+            if let Err(error) = native_pin::set_enabled(&id, value) {
                 tracing::warn!(%error, "切换贴图交互失败");
             }
         }

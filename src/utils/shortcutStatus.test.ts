@@ -17,6 +17,8 @@ const config: ScreenshotConfig = {
   pin_shortcut: "Control+2",
   history_shortcut: "Control+3",
   toggle_pin_shortcut: "Control+Alt+P",
+  save_path_shortcut: "Control+Shift+2",
+  markdown_shortcut: "Control+Shift+3",
   quick_ocr_shortcut: "Control+Shift+1",
   save_directory: null,
   filename_prefix: "DockMapper",
@@ -39,6 +41,15 @@ describe("shortcut status presentation", () => {
         error: null,
       }),
     ).toEqual({ label: "已注册", color: "success", detail: null });
+    expect(
+      shortcutStatusDisplay({
+        actionId: "save_path",
+        action: "保存 PNG 并复制路径",
+        shortcut: "",
+        registered: false,
+        error: null,
+      }),
+    ).toEqual({ label: "未设置", detail: null });
     expect(
       shortcutStatusDisplay({
         actionId: "capture",

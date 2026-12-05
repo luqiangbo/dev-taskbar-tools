@@ -1,5 +1,13 @@
 import TranslationSettings from "./TranslationSettings";
-import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { captureStartup } from "./captureStartupRuntime";
 import { captureStarting } from "./captureStartup";
 import { listen } from "@tauri-apps/api/event";
@@ -19,8 +27,10 @@ import {
   Tag,
   Typography,
 } from "antd";
+import { Layers, MousePointerClick, Move } from "lucide-react";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import type { ScreenshotConfig, ShortcutRuntimeStatus } from "../types";
+import type { ScreenshotTabKey } from "../utils/navigationPreferences";
 import styles from "./components.module.scss";
 import ScreenshotHistory from "./ScreenshotHistory";
 import PinGroupsCard from "./PinGroupsCard";
@@ -49,24 +59,31 @@ import { takeDetachedAutosaveError, waitForPendingAutosave } from "../hooks/queu
 
 const { Text } = Typography;
 interface ScreenshotSettingsProps {
-  activeTab: "history" | "settings" | "translation";
-  onActiveTabChange: (tab: "history" | "settings" | "translation") => void;
+  activeTab: ScreenshotTabKey;
+  onActiveTabChange: (tab: ScreenshotTabKey) => void;
 }
-const shortcutFields: Array<
-  [ScreenshotShortcutField, string, string, ShortcutRuntimeStatus["actionId"]]
-> = [
-  ["quick_ocr_shortcut", "快速 OCR", "框选后松开鼠标即识别并复制文本", "quick_ocr"],
+type ShortcutFieldMeta = [
+  ScreenshotShortcutField,
+  string,
+  string,
+  ShortcutRuntimeStatus["actionId"],
+];
+
+const coreShortcutFields: ShortcutFieldMeta[] = [
   ["shortcut", "区域截图", "唤起截图浮层并选择截图区域", "capture"],
   ["pin_shortcut", "最近截图贴图", "将最近一次确认的截图置顶到屏幕", "pin_recent"],
-  ["history_shortcut", "打开截图历史", "显示主窗口并切换到截图历史", "open_history"],
-  ["toggle_pin_shortcut", "显隐最近贴图", "隐藏或恢复最近创建的贴图", "toggle_latest_pin"],
+  [
+    "toggle_pin_shortcut",
+    "显隐贴图 / 解除穿透",
+    "存在鼠标穿透贴图时优先一键解除穿透，否则切换显隐",
+    "toggle_latest_pin",
+  ],
 ];
+
+const shortcutFields: ShortcutFieldMeta[] = coreShortcutFields;
 const shortcutNames = SCREENSHOT_SHORTCUT_FIELDS;
 
-function ScreenshotSettings({
-  activeTab,
-  onActiveTabChange,
-}: ScreenshotSettingsProps) {
+function ScreenshotSettings({ activeTab, onActiveTabChange }: ScreenshotSettingsProps) {
   const captureSnapshot = useSyncExternalStore(
     captureStartup.subscribe,
     captureStartup.getSnapshot,
@@ -328,27 +345,6 @@ function ScreenshotSettings({
               >
                 延时 3 秒截图
               </Button>
-              <Button
-                loading={restorePinBusy}
-                onClick={() => {
-                  if (restoringPin.current) return;
-                  restoringPin.current = true;
-                  setRestorePinBusy(true);
-                  void invokeCommand("restore_closed_pin")
-                    .catch((error) =>
-                      notification.error({
-                        message: "恢复关闭的贴图失败",
-                        description: errorMessage(error),
-                      }),
-                    )
-                    .finally(() => {
-                      restoringPin.current = false;
-                      setRestorePinBusy(false);
-                    });
-                }}
-              >
-                恢复关闭的贴图
-              </Button>
             </Space>
           </div>
           <div className={`${styles.settingRow} ${styles.shortcutSection}`}>
@@ -357,7 +353,7 @@ function ScreenshotSettings({
                 <div className={styles.settingCopy}>
                   <Text strong>全局快捷键</Text>
                   <span className={styles.description}>
-                    选择一个修饰键和主键，也可增加第二个修饰键；修改后自动注册。如遇浏览器/编辑器冲突，可一键切换到低冲突组合。
+                    仅保留截图与贴图 3 项核心全局热键，减少记忆与冲突；其余操作直接在贴图或截图内按键即可。
                   </span>
                 </div>
               </Col>
@@ -380,7 +376,7 @@ function ScreenshotSettings({
               </Col>
             </Row>
             <div className={styles.shortcutList}>
-              {shortcutFields.map(([name, label, detail, id]) => (
+              {coreShortcutFields.map(([name, label, detail, id]) => (
                 <div className={styles.shortcutItem} key={name}>
                   <div className={styles.shortcutCopy}>
                     <div className={styles.shortcutName}>
@@ -407,12 +403,13 @@ function ScreenshotSettings({
 
       <Card className={styles.surfaceCard} title="捕获与输出">
         <div className={styles.settingsGroup}>
-          <Form.Item name="experience" label="截图操作与输出">
+          <Form.Item name="experience" style={{ marginBottom: 4 }}>
             <CaptureExperienceSettings />
           </Form.Item>
           <Form.Item name="save_directory" label="默认保存目录">
             <Input
               readOnly
+              placeholder="未设置时默认保存到系统图片目录"
               addonAfter={
                 <Button type="link" size="small" onClick={() => void chooseDirectory()}>
                   选择目录
@@ -420,8 +417,13 @@ function ScreenshotSettings({
               }
             />
           </Form.Item>
-          <Row gutter={isLg ? 16 : 12}>
-            <Col xs={24} lg={12}>
+          <Row gutter={isLg ? 14 : 10}>
+            <Col xs={24} md={8}>
+              <Form.Item name="filename_prefix" label="文件名前缀">
+                <Input />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={8}>
               <Form.Item name="color_copy_format" label="取色复制格式">
                 <Select
                   options={["hex", "rgb", "hsl", "hsv", "css"].map((value) => ({
@@ -431,7 +433,7 @@ function ScreenshotSettings({
                 />
               </Form.Item>
             </Col>
-            <Col xs={24} lg={12}>
+            <Col xs={24} md={8}>
               <Form.Item name="capture_size_unit" label="截图尺寸单位">
                 <Select
                   options={[
@@ -442,9 +444,6 @@ function ScreenshotSettings({
               </Form.Item>
             </Col>
           </Row>
-          <Form.Item name="filename_prefix" label="文件名前缀">
-            <Input />
-          </Form.Item>
         </div>
       </Card>
 
@@ -521,15 +520,116 @@ function ScreenshotSettings({
           </div>
         </div>
       </Card>
-      <PinGroupsCard />
     </Form>
+  );
+  const pinsPanel = (
+    <div className={styles.page}>
+      <Card className={styles.surfaceCard} title="贴图快捷操作">
+        <div className={styles.settingRow}>
+          <div className={styles.settingCopy}>
+            <Text strong>恢复最近关闭的贴图</Text>
+            <span className={styles.description}>
+              中键或 Esc 关闭的贴图会自动归档，可一键恢复到桌面原位置。
+            </span>
+          </div>
+          <Button
+            type="primary"
+            loading={restorePinBusy}
+            onClick={() => {
+              if (restoringPin.current) return;
+              restoringPin.current = true;
+              setRestorePinBusy(true);
+              void invokeCommand("restore_closed_pin")
+                .catch((error) =>
+                  notification.error({
+                    message: "恢复关闭的贴图失败",
+                    description: errorMessage(error),
+                  }),
+                )
+                .finally(() => {
+                  restoringPin.current = false;
+                  setRestorePinBusy(false);
+                });
+            }}
+          >
+            恢复关闭的贴图
+          </Button>
+        </div>
+      </Card>
+
+      <PinGroupsCard />
+
+      <Card className={styles.surfaceCard} title="贴图操作速查">
+        <div className={styles.pinCheatGroups}>
+          {[
+            {
+              title: "鼠标操作",
+              icon: <MousePointerClick size={14} />,
+              items: [
+                { action: "移动贴图", keys: ["拖拽"] },
+                { action: "缩放大小", keys: ["滚轮"] },
+                { action: "调节透明度", keys: ["Ctrl", "滚轮"] },
+                { action: "折叠 / 展开缩略图", keys: ["双击"] },
+                { action: "归档关闭（可恢复）", keys: ["中键"] },
+                { action: "完整菜单与分组", keys: ["右键"] },
+              ],
+            },
+            {
+              title: "微调与变换",
+              icon: <Move size={14} />,
+              items: [
+                { action: "1px 精细对齐", keys: ["↑↓←→"] },
+                { action: "10px 快速移动", keys: ["Shift", "↑↓←→"] },
+                { action: "逆 / 顺时针旋转 90°", keys: ["1", "2"] },
+                { action: "水平 / 垂直翻转", keys: ["3", "4"] },
+                { action: "重置 100% 视图", keys: ["0"] },
+                { action: "按住临时透视", keys: ["Space"] },
+              ],
+            },
+            {
+              title: "状态与输出",
+              icon: <Layers size={14} />,
+              items: [
+                { action: "锁定 / 解锁位置", keys: ["L"] },
+                { action: "鼠标穿透（Alt+点图标解除）", keys: ["T"] },
+                { action: "复制贴图图片", keys: ["Ctrl", "C"] },
+                { action: "识别文字 (OCR)", keys: ["Ctrl", "O"] },
+                { action: "另存为 PNG", keys: ["Ctrl", "S"] },
+                { action: "归档关闭 / 彻底销毁", keys: ["Esc", "Del"] },
+              ],
+            },
+          ].map((group) => (
+            <div className={styles.pinCheatGroup} key={group.title}>
+              <div className={styles.pinCheatGroupTitle}>
+                {group.icon}
+                <Text strong>{group.title}</Text>
+              </div>
+              <div className={styles.pinCheatList}>
+                {group.items.map((item) => (
+                  <div className={styles.pinCheatRow} key={item.action}>
+                    <span className={styles.pinCheatDesc}>{item.action}</span>
+                    <span className={styles.pinCheatKeys}>
+                      {item.keys.map((k) => (
+                        <kbd className={styles.pinKbd} key={k}>
+                          {k}
+                        </kbd>
+                      ))}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </Card>
+    </div>
   );
   return (
     <div className={styles.page}>
       <Tabs
         destroyOnHidden={false}
         activeKey={activeTab}
-        onChange={(key) => onActiveTabChange(key as "history" | "settings" | "translation")}
+        onChange={(key) => onActiveTabChange(key as ScreenshotTabKey)}
         items={[
           {
             key: "history",
@@ -544,6 +644,11 @@ function ScreenshotSettings({
             key: "settings",
             label: "截图设置",
             children: <PageScope active={activeTab === "settings"}>{settings}</PageScope>,
+          },
+          {
+            key: "pins",
+            label: "贴图管理",
+            children: <PageScope active={activeTab === "pins"}>{pinsPanel}</PageScope>,
           },
           {
             key: "translation",

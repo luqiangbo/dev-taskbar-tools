@@ -70,6 +70,7 @@ export interface ExcalidrawScreenshotEditorHandle {
   cancelArrow: () => boolean;
   clearSelection: () => void;
   hitTest: (clientX: number, clientY: number) => boolean;
+  exportDraft: () => Uint8Array;
   exportPng: (background?: HTMLCanvasElement) => Promise<Uint8Array>;
   setTool: (tool: AnnotTool) => void;
   applyStyle: (changes: ExcalidrawStyleChanges, commit?: boolean) => void;
@@ -333,7 +334,9 @@ const ExcalidrawScreenshotEditor = forwardRef<ExcalidrawScreenshotEditorHandle, 
           if (arrowGesture.current === gesture) finishArrow(short);
         }, 0);
       };
-      const cancel = () => { finishArrow(true); };
+      const cancel = () => {
+        finishArrow(true);
+      };
       const pointerCancel = (event: PointerEvent) => {
         if (arrowGesture.current?.pointerId === event.pointerId) cancel();
       };
@@ -469,7 +472,9 @@ const ExcalidrawScreenshotEditor = forwardRef<ExcalidrawScreenshotEditorHandle, 
                 changes.arrowStyle === "round" || changes.arrowStyle === "elbow"
                   ? changes.arrowStyle
                   : "sharp",
-                "points" in element ? (element.points as readonly (readonly [number, number])[]) : undefined,
+                "points" in element
+                  ? (element.points as readonly (readonly [number, number])[])
+                  : undefined,
               )
             : {}),
           ...(kind === "arrow" &&
@@ -995,6 +1000,28 @@ const ExcalidrawScreenshotEditor = forwardRef<ExcalidrawScreenshotEditorHandle, 
           }
           return elements.some((element) => annotationHitTest(element, point, margin));
         },
+        exportDraft: () => {
+          const api = apiRef.current;
+          const base = props.baseCanvas;
+          if (!api || !base || !ready) throw new Error("截图编辑器尚未准备完成");
+          const background = api
+            .getSceneElements()
+            .find((element) => element.locked && element.type === "image");
+          if (!background || background.type !== "image" || !background.fileId)
+            throw new Error("截图底图缺失");
+          const files = {
+            ...api.getFiles(),
+            [background.fileId]: {
+              id: background.fileId,
+              dataURL: base.toDataURL("image/png"),
+              mimeType: "image/png",
+              created: Date.now(),
+            },
+          };
+          return new TextEncoder().encode(
+            JSON.stringify({ version: 1, elements: api.getSceneElements(), files }),
+          );
+        },
         exportPng: async (background) => {
           const api = apiRef.current;
           const base = background ?? props.baseCanvas;
@@ -1103,8 +1130,13 @@ const ExcalidrawScreenshotEditor = forwardRef<ExcalidrawScreenshotEditorHandle, 
               apiRef.current?.getSceneElements().map((element) => element.id),
             );
             if (apiRef.current?.getAppState().activeTool.type === "arrow") {
-              arrowGesture.current = { pointerId: event.pointerId, captureKey: captureKeyRef.current,
-                x: event.clientX, y: event.clientY, baseline: gestureIdsRef.current };
+              arrowGesture.current = {
+                pointerId: event.pointerId,
+                captureKey: captureKeyRef.current,
+                x: event.clientX,
+                y: event.clientY,
+                baseline: gestureIdsRef.current,
+              };
             }
           }
           if (event.button === 1) {

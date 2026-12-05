@@ -261,6 +261,8 @@ pub fn reset_screenshot_shortcuts(
     next.history_shortcut = defaults.history_shortcut;
     next.toggle_pin_shortcut = defaults.toggle_pin_shortcut;
     next.quick_ocr_shortcut = defaults.quick_ocr_shortcut;
+    next.save_path_shortcut = defaults.save_path_shortcut;
+    next.markdown_shortcut = defaults.markdown_shortcut;
     let mut next_config = previous_config.clone();
     next_config.screenshot_config = next.clone();
     let result = screenshot::replace_all_shortcuts(&app, &next).and_then(|()| {

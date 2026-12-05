@@ -397,12 +397,8 @@ fn restore_entry(app: &AppHandle, entry: Entry) -> Result<String, String> {
             .lock_or_recover()
             .options
             .insert(id.clone(), entry.options);
-        if entry.options.passthrough {
-            if let Some(window) = app.get_webview_window(&id) {
-                if let Err(error) = window.set_ignore_cursor_events(true) {
-                    tracing::warn!(%error, pin_id = %id, "恢复贴图鼠标穿透失败");
-                }
-            }
+        if let Err(error) = native_pin::apply_options(&id, entry.options) {
+            tracing::warn!(%error, pin_id = %id, "恢复贴图选项失败");
         }
         let data = app
             .state::<AppState>()

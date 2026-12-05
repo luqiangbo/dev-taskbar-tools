@@ -10,6 +10,8 @@ const config: ScreenshotConfig = {
   pin_shortcut: "Control+2",
   history_shortcut: "Control+3",
   toggle_pin_shortcut: "Control+Alt+P",
+  save_path_shortcut: "Control+Shift+2",
+  markdown_shortcut: "Control+Shift+3",
   quick_ocr_shortcut: "Control+Shift+1",
   save_directory: null,
   filename_prefix: "DockMapper",
@@ -28,6 +30,21 @@ describe("screenshot settings auto-save", () => {
     expect(
       validateScreenshotShortcutDraft({ ...config, pin_shortcut: "Ctrl+1" }).duplicates,
     ).toEqual(["shortcut", "pin_shortcut"]);
+  });
+
+  it("allows optional global shortcuts to remain empty while keeping core shortcuts required", () => {
+    expect(
+      validateScreenshotShortcutDraft({
+        ...config,
+        history_shortcut: "",
+        quick_ocr_shortcut: "",
+        save_path_shortcut: "",
+        markdown_shortcut: "",
+      }),
+    ).toEqual({ invalid: [], duplicates: [] });
+    expect(validateScreenshotShortcutDraft({ ...config, shortcut: "" }).invalid).toEqual([
+      "shortcut",
+    ]);
   });
 
   it("rejects an old save response after a newer draft revision", () => {

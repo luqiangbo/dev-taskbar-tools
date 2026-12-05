@@ -62,7 +62,7 @@ export default defineConfig(({ command }) => ({
     entry: {
       index: "./src/main-entry.tsx",
       screenshot: "./src/screenshot-entry.tsx",
-      pin: "./src/pin-entry.tsx",
+      "quick-paste": "./src/quick-paste-entry.tsx",
       "history-preview": "./src/history-preview-entry.tsx",
       widget: "./src/widget-entry.tsx",
       "key-visualizer-effects": "./src/key-visualizer-effects-entry.tsx",
@@ -82,8 +82,8 @@ export default defineConfig(({ command }) => ({
         return "./key-visualizer.html";
       }
       if (entryName === "screenshot") return "./screenshot.html";
+      if (entryName === "quick-paste") return "./quick-paste.html";
       if (entryName === "history-preview") return "./history-preview.html";
-      if (entryName === "pin") return "./pin.html";
       if (entryName === "tray-menu") return "./tray-menu.html";
       if (entryName === "region-capture") return "./region-capture.html";
       if (entryName === "region-capture-frame") return "./region-capture-frame.html";

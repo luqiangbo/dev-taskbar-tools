@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Button, Select, Tooltip } from "antd";
-import { Minus, Plus } from "lucide-react";
+import { Minus, Plus, X } from "lucide-react";
 import {
   parseShortcut,
   serializeShortcut,
@@ -13,6 +13,7 @@ interface ShortcutSelectProps {
   value?: string;
   onChange?: (value: string) => void;
   disabled?: boolean;
+  allowClear?: boolean;
   "aria-label"?: string;
 }
 
@@ -20,6 +21,7 @@ export default function ShortcutSelect({
   value = "",
   onChange,
   disabled,
+  allowClear = false,
   "aria-label": ariaLabel = "快捷键",
 }: ShortcutSelectProps) {
   const parsed = parseShortcut(value);
@@ -93,6 +95,16 @@ export default function ShortcutSelect({
               icon={<Minus size={14} />}
               disabled={disabled}
               onClick={() => update([modifiers[0]])}
+            />
+          </Tooltip>
+        )}
+        {allowClear && value && (
+          <Tooltip title="清空此快捷键（留空禁用）">
+            <Button
+              aria-label={`清空${ariaLabel}`}
+              icon={<X size={14} />}
+              disabled={disabled}
+              onClick={() => onChange?.("")}
             />
           </Tooltip>
         )}

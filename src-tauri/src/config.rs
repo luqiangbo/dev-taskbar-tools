@@ -4,6 +4,7 @@ mod installation;
 mod migration;
 mod storage;
 
+pub use installation::load_for_installation;
 #[cfg(test)]
 pub(crate) use migration::normalize_annotation_tool_style;
 pub(crate) use migration::normalize_loaded_config;
@@ -12,7 +13,6 @@ pub use migration::{
     normalize_screenshot_config, record_palette_color, set_palette_favorite,
 };
 pub use storage::load_for_build;
-pub use installation::load_for_installation;
 pub use storage::{load, load_for_mutation, save, save_reset};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -145,6 +145,8 @@ pub struct ScreenshotConfig {
     pub history_shortcut: String,
     pub toggle_pin_shortcut: String,
     pub quick_ocr_shortcut: String,
+    pub save_path_shortcut: String,
+    pub markdown_shortcut: String,
     pub save_directory: Option<String>,
     pub filename_prefix: String,
     pub color_copy_format: ColorCopyFormat,
@@ -335,9 +337,11 @@ impl Default for ScreenshotConfig {
             experience: CaptureExperience::default(),
             toolbar_tools: default_screenshot_toolbar_tools(),
             pin_shortcut: "Control+2".into(),
-            history_shortcut: "Control+3".into(),
+            history_shortcut: String::new(),
             toggle_pin_shortcut: "Control+Alt+P".into(),
-            quick_ocr_shortcut: "Control+Shift+1".into(),
+            quick_ocr_shortcut: String::new(),
+            save_path_shortcut: String::new(),
+            markdown_shortcut: String::new(),
             save_directory: None,
             filename_prefix: "DockMapper".into(),
             color_copy_format: ColorCopyFormat::Hex,
@@ -497,8 +501,14 @@ mod screenshot_toolbar_tests {
     fn default_config_includes_left_alt_to_left_ctrl_mapping() {
         let config = AppConfig::default();
         assert_eq!(config.key_mappings.len(), 1);
-        assert_eq!(config.key_mappings[0].source_key, crate::key_types::KeyCode::Alt);
-        assert_eq!(config.key_mappings[0].target_key, crate::key_types::KeyCode::ControlLeft);
+        assert_eq!(
+            config.key_mappings[0].source_key,
+            crate::key_types::KeyCode::Alt
+        );
+        assert_eq!(
+            config.key_mappings[0].target_key,
+            crate::key_types::KeyCode::ControlLeft
+        );
         assert!(config.key_mappings[0].enabled);
     }
     #[test]

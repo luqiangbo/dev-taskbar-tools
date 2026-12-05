@@ -26,6 +26,7 @@ pub(crate) mod region_capture;
 pub(crate) mod scheduled_capture;
 pub(crate) mod stitch;
 use capture::*;
+pub(crate) mod native_pin;
 pub(crate) mod output;
 mod overlay;
 pub(crate) mod pin_archive;
@@ -90,6 +91,8 @@ pub enum CaptureMode {
     #[default]
     Screenshot,
     QuickOcr,
+    SavePath,
+    OcrMarkdown,
 }
 
 #[derive(Clone)]
@@ -349,34 +352,9 @@ pub fn serve_capture_uri(request: Request<Vec<u8>>) -> Response<std::borrow::Cow
     }
 }
 
-fn build_pin_window(
-    app: &AppHandle,
-    id: &str,
-    x: f64,
-    y: f64,
-    width: f64,
-    height: f64,
-) -> Result<(), String> {
-    WebviewWindowBuilder::new(app, id, WebviewUrl::App(format!("pin.html?id={id}").into()))
-        .title("DockMapper 截图")
-        .position(x, y)
-        .inner_size(width, height)
-        .decorations(false)
-        .transparent(true)
-        .shadow(true)
-        .resizable(false)
-        .always_on_top(true)
-        .visible(false)
-        .build()
-        .map(|_| ())
-        .map_err(|error| error.to_string())
-}
-
 fn release_pin_runtime(app: &AppHandle, id: &str, destroy_window: bool) {
     if destroy_window {
-        if let Some(window) = app.get_webview_window(id) {
-            let _ = window.destroy();
-        }
+        let _ = native_pin::destroy(id);
     }
     app.state::<AppState>()
         .pin_runtime
@@ -412,31 +390,38 @@ pub fn shortcut_statuses(app: &AppHandle) -> Result<Vec<shortcut::ShortcutRuntim
 
 pub(crate) fn toggle_latest_pin(app: &AppHandle) {
     loop {
-        let (latest, ready) = {
+        let latest = {
             let state = app.state::<AppState>();
             let runtime = state.pin_runtime.lock_or_recover();
-            let latest = runtime.latest().map(str::to_owned);
-            let ready = latest.as_ref().is_some_and(|id| runtime.ready.contains(id));
-            (latest, ready)
+            runtime.latest().map(str::to_owned)
         };
         let Some(id) = latest else {
             tracing::debug!(target: "dock_mapper::pin", "没有可显隐的贴图窗口");
             return;
         };
-        let Some(window) = app.get_webview_window(&id) else {
+        if !native_pin::exists(&id) {
             app.state::<AppState>()
                 .pin_runtime
                 .lock_or_recover()
                 .remove(&id);
             continue;
+        }
+        // If ANY active pin is currently click-through, pressing Ctrl+Alt+P unlocks all passthrough pins first.
+        let has_any_passthrough = {
+            let state = app.state::<AppState>();
+            let runtime = state.pin_runtime.lock_or_recover();
+            runtime
+                .options
+                .iter()
+                .any(|(pid, opt)| opt.passthrough && native_pin::exists(pid))
         };
-        if !ready {
-            tracing::debug!(target: "dock_mapper::pin", pin_id = %id, "最近贴图仍在加载，忽略显隐快捷键");
+        if has_any_passthrough {
+            disable_all_pin_passthrough(app);
             return;
         }
-        let result = match window.is_visible() {
-            Ok(true) => window.hide(),
-            Ok(false) => window.show(),
+        let result = match native_pin::is_visible(&id) {
+            Ok(true) => native_pin::set_visible(&id, false),
+            Ok(false) => native_pin::set_visible(&id, true),
             Err(error) => {
                 tracing::warn!(target: "dock_mapper::pin", pin_id = %id, %error, "读取贴图可见状态失败");
                 return;
@@ -450,34 +435,25 @@ pub(crate) fn toggle_latest_pin(app: &AppHandle) {
 }
 
 pub(crate) fn toggle_all_pins(app: &AppHandle) {
-    let ready_ids = {
+    let ids = {
         let state = app.state::<AppState>();
         let runtime = state.pin_runtime.lock_or_recover();
         runtime
             .order
             .iter()
-            .filter(|id| runtime.ready.contains(*id))
+            .filter(|id| native_pin::exists(id))
             .cloned()
             .collect::<Vec<_>>()
     };
-    if ready_ids.is_empty() {
+    if ids.is_empty() {
         return;
     }
-    let windows = ready_ids
+    let any_visible = ids
         .iter()
-        .filter_map(|id| app.get_webview_window(id))
-        .collect::<Vec<_>>();
-    let any_visible = windows
-        .iter()
-        .any(|window| window.is_visible().unwrap_or(false));
-    for window in windows {
-        let result = if any_visible {
-            window.hide()
-        } else {
-            window.show()
-        };
-        if let Err(error) = result {
-            tracing::warn!(target: "dock_mapper::pin", %error, "批量切换贴图可见状态失败");
+        .any(|id| native_pin::is_visible(id).unwrap_or(false));
+    for id in ids {
+        if let Err(error) = native_pin::set_visible(&id, !any_visible) {
+            tracing::warn!(target: "dock_mapper::pin", pin_id = %id, %error, "批量切换贴图可见状态失败");
         }
     }
 }
@@ -499,16 +475,11 @@ pub(crate) fn disable_all_pin_passthrough(app: &AppHandle) {
         return;
     }
     for (id, options) in updated {
-        if let Some(window) = app.get_webview_window(&id) {
-            if let Err(error) = window.set_ignore_cursor_events(false) {
-                tracing::warn!(target: "dock_mapper::pin", pin_id = %id, %error, "恢复贴图鼠标交互失败");
-            }
+        if let Err(error) = native_pin::apply_options(&id, options) {
+            tracing::warn!(target: "dock_mapper::pin", pin_id = %id, %error, "恢复贴图鼠标交互失败");
+        } else {
+            native_pin::show_toast(&id, "已解除鼠标穿透");
         }
-        let _ = app.emit_to(
-            id.as_str(),
-            "pin-options-changed",
-            serde_json::json!({ "id": id, "options": options }),
-        );
     }
     pin_archive::schedule(app.clone());
 }
@@ -571,7 +542,9 @@ pub(crate) fn force_foreground_focus(window: &tauri::WebviewWindow) {
                 0
             };
             let cur_tid = GetCurrentThreadId();
-            let attached = fg_tid != 0 && fg_tid != cur_tid && AttachThreadInput(cur_tid, fg_tid, true).as_bool();
+            let attached = fg_tid != 0
+                && fg_tid != cur_tid
+                && AttachThreadInput(cur_tid, fg_tid, true).as_bool();
             let _ = BringWindowToTop(hwnd);
             let _ = SetForegroundWindow(hwnd);
             let _ = SetFocus(Some(hwnd));
@@ -877,127 +850,46 @@ fn pin_image_impl(
         )
     });
 
-    if let Err(error) = build_pin_window(&app, &id, layout.x, layout.y, layout.width, layout.height)
-    {
-        release_pin_runtime(&app, &id, true);
-        return Err(error);
-    }
+    let (phys_x, phys_y, phys_w, phys_h) = physical_geometry.unwrap_or((
+        layout.x.round() as i32,
+        layout.y.round() as i32,
+        layout.width.round().max(32.0) as u32,
+        layout.height.round().max(32.0) as u32,
+    ));
 
-    let initialize_result = (|| {
-        let window = app
-            .get_webview_window(&id)
-            .ok_or_else(|| "Pin window is unavailable".to_string())?;
-        let destroyed_app = app.clone();
-        let destroyed_id = id.clone();
-        window.on_window_event(move |event| {
-            if matches!(
-                event,
-                tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_)
-            ) {
-                pin_archive::schedule(destroyed_app.clone());
-            }
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                api.prevent_close();
-                let app = destroyed_app.clone();
-                let id = destroyed_id.clone();
-                tauri::async_runtime::spawn(async move {
-                    if let Err(error) = pin_lifecycle::close(app.clone(), id).await {
-                        if let Err(notify) = app.emit("pin-persistence-error", error) {
-                            tracing::warn!(%notify);
-                        }
-                    }
-                });
-            }
-            if matches!(event, tauri::WindowEvent::Destroyed) {
-                destroyed_app
-                    .state::<AppState>()
-                    .pin_runtime
-                    .lock_or_recover()
-                    .remove(&destroyed_id);
-            }
-        });
-        #[cfg(target_os = "windows")]
-        {
-            if let Some((x, y, width, height)) = physical_geometry {
-                // A physical window pixel now maps to one captured image pixel.
-                // This also avoids sizing the reused WebView with the DPI of the
-                // monitor where it was prewarmed instead of the capture monitor.
-                apply_pin_geometry(
-                    &window,
-                    PinWindowGeometry {
-                        x,
-                        y,
-                        width,
-                        height,
-                        scale: 1.0,
-                        sequence: 0,
-                    },
-                )?;
-            } else {
-                window
-                    .set_position(tauri::LogicalPosition::new(layout.x, layout.y))
-                    .map_err(|error| error.to_string())?;
-                window
-                    .set_size(tauri::LogicalSize::new(layout.width, layout.height))
-                    .map_err(|error| error.to_string())?;
-            }
+    let (actual_w, actual_h) = match native_pin::create(
+        app.clone(),
+        id.clone(),
+        Arc::clone(&data),
+        phys_x,
+        phys_y,
+        phys_w,
+        phys_h,
+        PinOptions::default(),
+    ) {
+        Ok(size) => size,
+        Err(error) => {
+            release_pin_runtime(&app, &id, true);
+            return Err(error);
         }
-        #[cfg(not(target_os = "windows"))]
-        {
-            window
-                .set_position(tauri::LogicalPosition::new(layout.x, layout.y))
-                .map_err(|error| error.to_string())?;
-            window
-                .set_size(tauri::LogicalSize::new(layout.width, layout.height))
-                .map_err(|error| error.to_string())?;
-        }
-        let size = window.inner_size().map_err(|error| error.to_string())?;
-        let should_show = {
-            let state = app.state::<AppState>();
-            let mut runtime = state.pin_runtime.lock_or_recover();
-            runtime.geometries.insert(
-                id.clone(),
-                PinGeometryRuntime {
-                    base_width: size.width.max(1),
-                    base_height: size.height.max(1),
-                    sequence: 0,
-                },
-            );
-            runtime.mark_initialized(&id)
-        };
-        let _ = window.emit("pin-image-updated", &id);
-        if should_show {
-            window.show().map_err(|error| error.to_string())?;
-        }
-        Ok::<(), String>(())
-    })();
-    if let Err(error) = initialize_result {
-        release_pin_runtime(&app, &id, true);
-        return Err(error);
+    };
+
+    {
+        let state = app.state::<AppState>();
+        let mut runtime = state.pin_runtime.lock_or_recover();
+        runtime.geometries.insert(
+            id.clone(),
+            PinGeometryRuntime {
+                base_width: actual_w.max(1),
+                base_height: actual_h.max(1),
+                sequence: 0,
+            },
+        );
+        runtime.mark_initialized(&id);
+        runtime.mark_ready(&id);
     }
     remember_confirmed_image(&app, data);
     pin_archive::schedule(app.clone());
-    let fallback_app = app.clone();
-    let fallback_id = id.clone();
-    thread::spawn(move || {
-        thread::sleep(std::time::Duration::from_secs(2));
-        let (ready, initialized) = {
-            let state = fallback_app.state::<AppState>();
-            let runtime = state.pin_runtime.lock_or_recover();
-            (
-                runtime.ready.contains(&fallback_id),
-                runtime.initialized.contains(&fallback_id),
-            )
-        };
-        if !ready {
-            tracing::warn!(target: "dock_mapper::pin", pin_id = %fallback_id, "贴图解码握手超时，显示窗口以便诊断");
-            if initialized {
-                if let Some(window) = fallback_app.get_webview_window(&fallback_id) {
-                    let _ = window.show();
-                }
-            }
-        }
-    });
     if close_source_overlay {
         close_overlay_impl(&app);
     }
@@ -1027,19 +919,9 @@ pub fn get_pin_image(state: State<AppState>, id: String) -> Result<tauri::ipc::R
 }
 
 #[tauri::command]
-pub fn pin_image_ready(app: AppHandle, id: String) -> Result<bool, String> {
-    let state = app.state::<AppState>();
-    let mut runtime = state.pin_runtime.lock_or_recover();
-    if !runtime.data.contains_key(&id) {
-        return Err("贴图数据不存在".into());
-    }
-    let should_show = runtime.mark_ready(&id);
-    drop(runtime);
-    let window = app
-        .get_webview_window(&id)
-        .ok_or_else(|| "贴图窗口不存在".to_string())?;
-    if should_show {
-        window.show().map_err(|error| error.to_string())?;
+pub fn pin_image_ready(_app: AppHandle, id: String) -> Result<bool, String> {
+    if !native_pin::exists(&id) {
+        return Err("贴图窗口不存在".into());
     }
     Ok(true)
 }
@@ -1072,42 +954,29 @@ pub async fn update_pin_options(
         let Some(existing) = runtime.options.get(&id).copied() else {
             return Err("贴图窗口不存在".into());
         };
-        let options = normalized_pin_options(
-            opacity,
-            locked,
-            passthrough.unwrap_or(existing.passthrough),
-        );
+        let options =
+            normalized_pin_options(opacity, locked, passthrough.unwrap_or(existing.passthrough));
         runtime.options.insert(id.clone(), options);
         (existing, options)
     };
-    let window = app
-        .get_webview_window(&id)
-        .ok_or_else(|| "贴图窗口不存在".to_string())?;
-    if let Err(error) = window.set_ignore_cursor_events(options.passthrough) {
+    if let Err(error) = native_pin::apply_options(&id, options) {
         app.state::<AppState>()
             .pin_runtime
             .lock_or_recover()
             .options
             .insert(id, previous);
-        return Err(format!("切换贴图鼠标穿透失败：{error}"));
+        return Err(format!("应用贴图选项失败：{error}"));
     }
     if defer_save.unwrap_or(false) {
         pin_archive::schedule(app.clone());
     } else if let Err(error) = pin_archive::save(app.clone(), None).await {
-        let _ = window.set_ignore_cursor_events(previous.passthrough);
+        let _ = native_pin::apply_options(&id, previous);
         app.state::<AppState>()
             .pin_runtime
             .lock_or_recover()
             .options
             .insert(id, previous);
         return Err(format!("贴图设置未保存：{error}"));
-    }
-    if let Err(error) = app.emit_to(
-        id.as_str(),
-        "pin-options-changed",
-        serde_json::json!({ "id": id, "options": options }),
-    ) {
-        tracing::warn!(%error, "贴图设置变化通知失败");
     }
     Ok(options)
 }
@@ -1119,27 +988,23 @@ pub async fn close_pin_window(app: AppHandle, id: String) -> Result<(), String> 
 
 #[tauri::command]
 pub fn get_pin_window_geometry(app: AppHandle, id: String) -> Result<PinWindowGeometry, String> {
-    let window = app
-        .get_webview_window(&id)
-        .ok_or_else(|| "贴图窗口不存在".to_string())?;
-    let size = window.inner_size().map_err(|error| error.to_string())?;
-    let position = window.outer_position().map_err(|error| error.to_string())?;
+    let (x, y, width, height) = native_pin::get_geometry(&id)?;
     let state = app.state::<AppState>();
     let mut runtime = state.pin_runtime.lock_or_recover();
     if !runtime.options.contains_key(&id) {
         return Err("贴图窗口不存在".into());
     }
     let geometry = runtime.geometries.entry(id).or_insert(PinGeometryRuntime {
-        base_width: size.width.max(1),
-        base_height: size.height.max(1),
+        base_width: width.max(1),
+        base_height: height.max(1),
         sequence: 0,
     });
     Ok(PinWindowGeometry {
-        x: position.x,
-        y: position.y,
-        width: size.width,
-        height: size.height,
-        scale: size.width as f64 / geometry.base_width as f64,
+        x,
+        y,
+        width,
+        height,
+        scale: width as f64 / geometry.base_width as f64,
         sequence: geometry.sequence,
     })
 }
@@ -1151,11 +1016,7 @@ pub fn set_pin_window_geometry(
     request: PinWindowGeometryRequest,
 ) -> Result<PinWindowGeometry, String> {
     pin_lifecycle::require_writable(Some(&id))?;
-    let window = app
-        .get_webview_window(&id)
-        .ok_or_else(|| "贴图窗口不存在".to_string())?;
-    let size = window.inner_size().map_err(|error| error.to_string())?;
-    let position = window.outer_position().map_err(|error| error.to_string())?;
+    let (x, y, width, height) = native_pin::get_geometry(&id)?;
     let work_area = work_area_for(request).ok_or_else(|| "无法读取显示器工作区".to_string())?;
     let state = app.state::<AppState>();
     let mut runtime = state.pin_runtime.lock_or_recover();
@@ -1164,23 +1025,23 @@ pub fn set_pin_window_geometry(
         .get(&id)
         .ok_or_else(|| "贴图窗口不存在".to_string())?
         .locked;
-    let geometry_runtime = runtime.geometries.entry(id).or_insert(PinGeometryRuntime {
-        base_width: size.width.max(1),
-        base_height: size.height.max(1),
+    let geometry_runtime = runtime.geometries.entry(id.clone()).or_insert(PinGeometryRuntime {
+        base_width: width.max(1),
+        base_height: height.max(1),
         sequence: 0,
     });
     if locked {
         return Ok(PinWindowGeometry {
-            x: position.x,
-            y: position.y,
-            width: size.width,
-            height: size.height,
-            scale: size.width as f64 / geometry_runtime.base_width.max(1) as f64,
+            x,
+            y,
+            width,
+            height,
+            scale: width as f64 / geometry_runtime.base_width.max(1) as f64,
             sequence: geometry_runtime.sequence,
         });
     }
     let applied = fit_pin_geometry(request, *geometry_runtime, work_area)?;
-    apply_pin_geometry(&window, applied)?;
+    native_pin::set_geometry(&id, applied.x, applied.y, applied.width, applied.height)?;
     geometry_runtime.sequence = applied.sequence;
     Ok(applied)
 }

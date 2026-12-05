@@ -6,7 +6,7 @@ export type PageKey =
   | "clipboard"
   | "widget"
   | "settings";
-export type ScreenshotTabKey = "history" | "settings" | "translation";
+export type ScreenshotTabKey = "history" | "settings" | "pins" | "translation";
 export interface MainNavigation {
   page: PageKey;
   tab?: ScreenshotTabKey;
@@ -33,7 +33,7 @@ export function parseNavigationPreferences(raw: string | null): NavigationPrefer
     if (
       !value ||
       !PAGES.includes(value.page) ||
-      !["history", "settings", "translation"].includes(value.tab)
+      !["history", "settings", "pins", "translation"].includes(value.tab)
     )
       return fallback;
     return { page: value.page, tab: value.tab };
@@ -58,6 +58,7 @@ export function isMainNavigation(value: MainNavigation): boolean {
     (value.tab === undefined ||
       value.tab === "history" ||
       value.tab === "settings" ||
+      value.tab === "pins" ||
       value.tab === "translation")
   );
 }
