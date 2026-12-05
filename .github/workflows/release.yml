@@ -14,9 +14,8 @@ jobs:
     if: github.ref == 'refs/heads/main'
     uses: ./.github/workflows/checks.yml
 
-  publish-release:
-    name: Build, verify and publish immutable release
-    needs: validate
+  build-draft:
+    name: Build and verify draft release
     runs-on: windows-latest
     concurrency:
       group: dockmapper-release
@@ -26,7 +25,9 @@ jobs:
     outputs:
       version: ${{ steps.prepare.outputs.version }}
       tag: ${{ steps.prepare.outputs.tag }}
-      published: ${{ steps.publish.outputs.published || steps.prepare.outputs.published }}
+      release_id: ${{ steps.prepare.outputs.release_id }}
+      built: ${{ steps.latest.outputs.build }}
+      published: ${{ steps.prepare.outputs.published }}
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -189,11 +190,42 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Release asset verification failed" }
           gh release upload $env:TAG_NAME release-assets/latest.json release-assets/build-info.json --clobber
           if ($LASTEXITCODE -ne 0) { throw "Provenance upload failed" }
+
+  publish-release:
+    name: Publish verified release
+    needs: [validate, build-draft]
+    if: always() && needs.build-draft.result == 'success' && (needs.validate.result == 'success' || needs.validate.result == 'skipped')
+    runs-on: ubuntu-latest
+    concurrency:
+      group: dockmapper-publish
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ needs.build-draft.outputs.version }}
+      tag: ${{ needs.build-draft.outputs.tag }}
+      published: ${{ steps.publish.outputs.published || needs.build-draft.outputs.published }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v6
+        if: needs.build-draft.outputs.built == 'true'
+        with:
+          ref: ${{ github.sha }}
+      - name: Download verified draft assets
+        if: needs.build-draft.outputs.built == 'true'
+        env:
+          TAG_NAME: ${{ needs.build-draft.outputs.tag }}
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path release-assets -Force | Out-Null
+          gh release download $env:TAG_NAME --dir release-assets --clobber
+          if ($LASTEXITCODE -ne 0) { throw "Draft asset download failed" }
       - name: Publish latest verified candidate
         id: publish
-        if: steps.latest.outputs.build == 'true'
+        if: needs.build-draft.outputs.built == 'true'
         env:
-          RELEASE_ID: ${{ steps.prepare.outputs.release_id }}
+          RELEASE_ID: ${{ needs.build-draft.outputs.release_id }}
         run: node .github/scripts/release.mjs publish
 
   submit-winget:
