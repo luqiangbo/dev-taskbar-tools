@@ -7,7 +7,6 @@ import {
   Card,
   Col,
   Form,
-  Grid,
   Input,
   Popconfirm,
   Row,
@@ -48,7 +47,6 @@ export default function WidgetSettings() {
   const active = usePageActive();
   const reads = usePageReadGuard();
   const loaded = useRef(false);
-  const screens = Grid.useBreakpoint();
   const [form] = Form.useForm<WidgetConfig>();
   const [config, setConfig] = useState<WidgetConfig | null>(null);
   const [savedConfig, setSavedConfig] = useState<WidgetConfig | null>(null);
@@ -348,7 +346,7 @@ export default function WidgetSettings() {
                 })
               }
             />
-            <Row gutter={[screens.lg ? 12 : 8, 8]}>
+            <Row gutter={[10, 8]}>
               <Col xs={24} md={12}>
                 <div className={styles.widgetOptionCard}>
                   <div className={styles.settingCopy}>

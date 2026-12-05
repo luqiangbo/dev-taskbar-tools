@@ -3,9 +3,6 @@ import { createRoot } from "react-dom/client";
 import { Button, ConfigProvider, Segmented, Spin, Tooltip, theme } from "antd";
 import { listen } from "@tauri-apps/api/event";
 import {
-  Camera,
-  Check,
-  Copy,
   Eye,
   EyeOff,
   GripVertical,
@@ -13,7 +10,6 @@ import {
   Pin,
   Play,
   RotateCcw,
-  Save,
   X,
 } from "lucide-react";
 import { invokeCommand, type RegionCaptureStatus } from "./api/ipc";
@@ -221,7 +217,7 @@ function RegionCaptureBar() {
                   size="small"
                   type={previewOpen ? "primary" : "default"}
                   ghost={previewOpen}
-                  icon={previewOpen ? <EyeOff size={13} /> : <Eye size={13} />}
+                  icon={previewOpen ? <EyeOff size={14} /> : <Eye size={14} />}
                   onClick={() => setPreviewOpen((v) => !v)}
                 />
               </Tooltip>
@@ -232,7 +228,6 @@ function RegionCaptureBar() {
                 <Tooltip title="手动拍一屏并拼接">
                   <Button
                     size="small"
-                    icon={<Camera size={13} />}
                     disabled={busy}
                     onClick={() => void runAction(() => invokeCommand("capture_region_step"))}
                   >
@@ -243,7 +238,7 @@ function RegionCaptureBar() {
                   <Tooltip title="暂停自动跟随滚动">
                     <Button
                       size="small"
-                      icon={<Pause size={13} />}
+                      icon={<Pause size={14} />}
                       disabled={busy}
                       onClick={() => void runAction(() => invokeCommand("pause_region_capture"))}
                     />
@@ -252,7 +247,7 @@ function RegionCaptureBar() {
                   <Tooltip title="继续自动跟随滚动">
                     <Button
                       size="small"
-                      icon={<Play size={13} />}
+                      icon={<Play size={14} />}
                       disabled={busy}
                       onClick={() => void runAction(() => invokeCommand("start_region_capture"))}
                     />
@@ -279,7 +274,6 @@ function RegionCaptureBar() {
                 <Button
                   type="primary"
                   size="small"
-                  icon={<Play size={13} />}
                   disabled={busy}
                   onClick={() => void runAction(() => invokeCommand("start_region_capture"))}
                 >
@@ -292,7 +286,7 @@ function RegionCaptureBar() {
               <Tooltip title="暂停录制">
                 <Button
                   size="small"
-                  icon={<Pause size={13} />}
+                  icon={<Pause size={14} />}
                   disabled={busy}
                   onClick={() => void runAction(() => invokeCommand("pause_region_capture"))}
                 />
@@ -303,7 +297,7 @@ function RegionCaptureBar() {
               <Tooltip title="继续录制">
                 <Button
                   size="small"
-                  icon={<Play size={13} />}
+                  icon={<Play size={14} />}
                   disabled={busy}
                   onClick={() => void runAction(() => invokeCommand("start_region_capture"))}
                 />
@@ -315,7 +309,7 @@ function RegionCaptureBar() {
                 <Tooltip title={isLong ? "重新开始拼接" : "重新录制"}>
                   <Button
                     size="small"
-                    icon={<RotateCcw size={13} />}
+                    icon={<RotateCcw size={14} />}
                     disabled={busy}
                     onClick={() => void runAction(() => invokeCommand("reset_region_capture"))}
                   />
@@ -323,7 +317,6 @@ function RegionCaptureBar() {
                 <Button
                   type="primary"
                   size="small"
-                  icon={<Check size={13} />}
                   disabled={busy || (!isLong && (status?.frameCount ?? 0) === 0)}
                   onClick={() => void runAction(() => invokeCommand("finish_region_capture"))}
                 >
@@ -337,7 +330,6 @@ function RegionCaptureBar() {
                 <Button
                   type="primary"
                   size="small"
-                  icon={<Copy size={13} />}
                   disabled={busy}
                   onClick={() => void runAction(() => invokeCommand("copy_region_capture"))}
                 >
@@ -346,14 +338,13 @@ function RegionCaptureBar() {
                 <Tooltip title="贴到桌面">
                   <Button
                     size="small"
-                    icon={<Pin size={13} />}
+                    icon={<Pin size={14} />}
                     disabled={busy}
                     onClick={() => void runAction(() => invokeCommand("pin_region_capture"))}
                   />
                 </Tooltip>
                 <Button
                   size="small"
-                  icon={<Save size={13} />}
                   disabled={busy}
                   onClick={() => void runAction(() => invokeCommand("save_region_capture"))}
                 >
@@ -367,7 +358,6 @@ function RegionCaptureBar() {
                 <Button
                   type="primary"
                   size="small"
-                  icon={<Save size={13} />}
                   disabled={busy}
                   onClick={() => void runAction(() => invokeCommand("save_region_capture"))}
                 >
@@ -376,7 +366,7 @@ function RegionCaptureBar() {
                 <Tooltip title="重新录制">
                   <Button
                     size="small"
-                    icon={<RotateCcw size={13} />}
+                    icon={<RotateCcw size={14} />}
                     disabled={busy}
                     onClick={() => void runAction(() => invokeCommand("reset_region_capture"))}
                   />
@@ -387,7 +377,6 @@ function RegionCaptureBar() {
             {phase === "error" && (
               <Button
                 size="small"
-                icon={<RotateCcw size={13} />}
                 disabled={busy}
                 onClick={() => void runAction(() => invokeCommand("reset_region_capture"))}
               >

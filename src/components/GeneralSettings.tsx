@@ -11,20 +11,24 @@ import {
   App as AntApp,
   Button,
   Card,
-  Col,
   ColorPicker,
   Form,
-  Grid,
-  Row,
+  Segmented,
   Spin,
   Space,
   Switch,
-  Tooltip,
   Typography,
 } from "antd";
+import { Moon, Sun } from "lucide-react";
 
 import { useTheme } from "../ThemeContext";
-import { getThemePreset, THEME_PRESETS } from "../themePalette";
+import {
+  DARK_THEME_PRESETS,
+  LIGHT_THEME_PRESETS,
+  getThemePreset,
+  THEME_PRESETS,
+  type ThemePresetDefinition,
+} from "../themePalette";
 import styles from "./components.module.scss";
 import { errorMessage, generalSettingsApi } from "../api/commands";
 
@@ -35,7 +39,6 @@ export default function GeneralSettings() {
   const active = usePageActive();
   const readRevision = useRef({ autoStart: 0, minimize: 0 });
   const writing = useRef({ autoStart: false, minimize: false });
-  const screens = Grid.useBreakpoint();
   const [form] = Form.useForm<{
     autoStart: boolean;
     minimizeToTray: boolean;
@@ -48,7 +51,7 @@ export default function GeneralSettings() {
 
   const [exportingDiagnostics, setExportingDiagnostics] = useState(false);
   const [version, setVersion] = useState("读取版本…");
-  const { accentColor, preset, resolved, setAccentColor, setPreset } = useTheme();
+  const { accentColor, mode, preset, resolved, setAccentColor, setMode, setPreset } = useTheme();
   const activePreset = getThemePreset(preset);
   const { notification } = AntApp.useApp();
 
@@ -121,7 +124,6 @@ export default function GeneralSettings() {
         await generalSettingsApi.setAutostart(checked);
         setAutoStart(checked);
         form.setFieldValue("autoStart", checked);
-        notification.success({ message: checked ? "开机自启已开启" : "开机自启已关闭" });
       } catch (error) {
         form.setFieldValue("autoStart", autoStart);
         notification.error({ message: "操作失败", description: errorMessage(error) });
@@ -166,10 +168,10 @@ export default function GeneralSettings() {
   };
 
   return (
-    <div className={`${styles.page} ${!screens.lg ? styles.responsiveCompact : ""}`}>
+    <div className={styles.page}>
       <Form form={form} layout="vertical" className={styles.settingsForm}>
-        <Row gutter={[screens.lg ? 12 : 8, 12]} align="stretch">
-          <Col xs={24} lg={12} className={styles.settingsGridColumn}>
+        <div className={styles.settingsFlexGrid}>
+          <div className={styles.settingsHalf}>
             <Card className={`${styles.surfaceCard} ${styles.settingsGridCard}`} title="通用">
               <div className={styles.settingsGroup}>
                 <div className={styles.settingRow}>
@@ -211,117 +213,154 @@ export default function GeneralSettings() {
                 </div>
               </div>
             </Card>
-          </Col>
+          </div>
 
-          <Col xs={24} lg={12} className={styles.settingsGridColumn}>
-            <Card className={`${styles.surfaceCard} ${styles.settingsGridCard}`} title="主题与整体配色">
+          <div className={styles.settingsHalf}>
+            <Card className={`${styles.surfaceCard} ${styles.settingsGridCard}`} title="字体与显示">
+              <UiFontSettings />
+            </Card>
+          </div>
+
+          <div className={styles.settingsFull}>
+            <Card
+              className={`${styles.surfaceCard} ${styles.settingsGridCard}`}
+              title="主题与整体配色"
+              extra={
+                <Segmented
+                  size="small"
+                  aria-label="外观模式"
+                  value={mode}
+                  onChange={(next) => setMode(next as "system" | "light" | "dark")}
+                  options={[
+                    { value: "system", label: "跟随系统" },
+                    { value: "light", label: "浅色" },
+                    { value: "dark", label: "深色" },
+                  ]}
+                />
+              }
+            >
               <div className={styles.settingsGroup}>
-                <div className={styles.settingCopy} style={{ marginBottom: 4 }}>
-                  <Text strong>整体配色方案</Text>
-                  <span className={styles.description}>
-                    同步切换背景、卡片、边框、图表与强调色，支持浅色与深色模式
-                  </span>
-                </div>
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "repeat(auto-fill, minmax(156px, 1fr))",
-                    gap: 8,
-                  }}
-                >
-                  {THEME_PRESETS.map((item) => {
-                    const selected = item.id === preset;
-                    const preview = item.palettes[resolved];
-                    return (
-                      <Tooltip key={item.id} title={item.description}>
-                        <button
-                          type="button"
-                          aria-label={`应用主题配色 ${item.name}`}
-                          aria-pressed={selected}
-                          onClick={() => setPreset(item.id)}
-                          style={{
-                            display: "flex",
-                            flexDirection: "column",
-                            gap: 6,
-                            padding: "8px 10px",
-                            borderRadius: 8,
-                            border: selected
-                              ? "2px solid var(--accent)"
-                              : "1px solid var(--glass-border)",
-                            background: preview["window-bg"],
-                            color: preview["text-primary"],
-                            cursor: "pointer",
-                            textAlign: "left",
-                            boxShadow: selected ? "0 0 0 2px var(--accent-soft)" : "none",
-                          }}
-                        >
-                          <div
+                {(
+                  [
+                    {
+                      title: "亮色主题",
+                      icon: <Sun size={14} />,
+                      appearance: "light" as const,
+                      list: LIGHT_THEME_PRESETS,
+                    },
+                    {
+                      title: "暗色主题",
+                      icon: <Moon size={14} />,
+                      appearance: "dark" as const,
+                      list: DARK_THEME_PRESETS,
+                    },
+                  ] as const
+                ).map((section) => (
+                  <div className={styles.themeSection} key={section.appearance}>
+                    <div className={styles.themeSectionTitle}>
+                      {section.icon}
+                      <Text strong>{section.title}</Text>
+                      <span className={styles.description}>
+                        点击即刻切换至对应{section.appearance === "light" ? "浅色" : "深色"}方案
+                      </span>
+                    </div>
+                    <div className={styles.themePreviewGrid}>
+                      {section.list.map((item: ThemePresetDefinition) => {
+                        const selected =
+                          item.id === preset && resolved === section.appearance;
+                        const preview = item.palettes[section.appearance];
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            aria-label={`应用${section.title} ${item.name}`}
+                            aria-pressed={selected}
+                            className={`${styles.themePreviewCard} ${
+                              selected ? styles.themePreviewCardSelected : ""
+                            }`}
+                            onClick={() => setPreset(item.id, section.appearance)}
                             style={{
-                              display: "flex",
-                              alignItems: "center",
-                              gap: 4,
-                              height: 22,
-                              padding: "3px 5px",
-                              borderRadius: 5,
-                              background: preview["surface-base"],
-                              border: `1px solid ${preview["glass-border"]}`,
+                              borderColor: selected ? item.accent : preview["glass-border"],
+                              background: preview["window-bg"],
+                              color: preview["text-primary"],
                             }}
                           >
-                            <span
+                            <div
+                              className={styles.themeMiniApp}
                               style={{
-                                width: 14,
-                                height: 10,
-                                borderRadius: 3,
-                                background: item.accent,
+                                background: `${preview["ambient-glow"]}, ${preview["window-bg"]}`,
+                                borderColor: preview["glass-border"],
                               }}
-                            />
-                            <span
-                              style={{
-                                width: 10,
-                                height: 10,
-                                borderRadius: 3,
-                                background: preview["chart-secondary"],
-                              }}
-                            />
-                            <span
-                              style={{
-                                width: 10,
-                                height: 10,
-                                borderRadius: 3,
-                                background: preview["chart-warm"],
-                              }}
-                            />
-                            <span
-                              style={{
-                                marginLeft: "auto",
-                                width: 16,
-                                height: 4,
-                                borderRadius: 2,
-                                background: preview["text-tertiary"],
-                                opacity: 0.6,
-                              }}
-                            />
-                          </div>
-                          <div
-                            style={{
-                              display: "flex",
-                              alignItems: "center",
-                              justifyContent: "space-between",
-                              fontSize: 12,
-                              fontWeight: 600,
-                            }}
-                          >
-                            <span>{item.name}</span>
-                            {selected && (
-                              <span style={{ fontSize: 11, color: item.accent }}>当前</span>
-                            )}
-                          </div>
-                        </button>
-                      </Tooltip>
-                    );
-                  })}
-                </div>
-                <div className={styles.settingRow} style={{ marginTop: 6 }}>
+                            >
+                              <div
+                                className={styles.themeMiniSider}
+                                style={{
+                                  background: preview["sider-bg"],
+                                  borderRightColor: preview["glass-border"],
+                                }}
+                              >
+                                <span
+                                  className={styles.themeMiniNavActive}
+                                  style={{ background: item.accent }}
+                                />
+                                <span
+                                  className={styles.themeMiniNavItem}
+                                  style={{ background: preview["text-tertiary"] }}
+                                />
+                                <span
+                                  className={styles.themeMiniNavItem}
+                                  style={{ background: preview["text-tertiary"] }}
+                                />
+                              </div>
+                              <div className={styles.themeMiniMain}>
+                                <div
+                                  className={styles.themeMiniCard}
+                                  style={{
+                                    background: preview["surface-base"],
+                                    borderColor: preview["glass-border"],
+                                  }}
+                                >
+                                  <span
+                                    className={styles.themeMiniPill}
+                                    style={{ background: item.accent }}
+                                  />
+                                  <span
+                                    className={styles.themeMiniDot}
+                                    style={{ background: preview["chart-secondary"] }}
+                                  />
+                                </div>
+                                <div
+                                  className={styles.themeMiniCard}
+                                  style={{
+                                    background: preview["surface-base"],
+                                    borderColor: preview["glass-border"],
+                                  }}
+                                >
+                                  <span
+                                    className={styles.themeMiniLine}
+                                    style={{ background: preview["text-secondary"] }}
+                                  />
+                                </div>
+                              </div>
+                            </div>
+                            <div className={styles.themePreviewMeta}>
+                              <span className={styles.themePreviewName}>{item.name}</span>
+                              {selected && (
+                                <span
+                                  className={styles.themePreviewBadge}
+                                  style={{ color: item.accent }}
+                                >
+                                  使用中
+                                </span>
+                              )}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+                <div className={`${styles.settingRow} ${styles.settingDividerTop}`}>
                   <div className={styles.settingCopy}>
                     <Text strong>微调强调色</Text>
                     <span className={styles.description}>
@@ -329,19 +368,17 @@ export default function GeneralSettings() {
                     </span>
                   </div>
                   <Space wrap size={8}>
-                    <Form.Item noStyle name="accentColor">
-                      <ColorPicker
-                        value={accentColor}
-                        showText
-                        presets={[
-                          {
-                            label: "主题配色强调色",
-                            colors: THEME_PRESETS.map((item) => item.accent),
-                          },
-                        ]}
-                        onChangeComplete={(color) => setAccentColor(color.toHexString())}
-                      />
-                    </Form.Item>
+                    <ColorPicker
+                      value={accentColor}
+                      showText
+                      presets={[
+                        {
+                          label: "主题配色强调色",
+                          colors: THEME_PRESETS.map((item) => item.accent),
+                        },
+                      ]}
+                      onChangeComplete={(color) => setAccentColor(color.toHexString())}
+                    />
                     <Button
                       disabled={accentColor.toLowerCase() === activePreset.accent.toLowerCase()}
                       onClick={() => setAccentColor(activePreset.accent)}
@@ -352,20 +389,15 @@ export default function GeneralSettings() {
                 </div>
               </div>
             </Card>
-          </Col>
+          </div>
 
-          <Col xs={24}>
-            <Card className={styles.surfaceCard} title="字体与显示">
-              <UiFontSettings />
-            </Card>
-          </Col>
-          <Col xs={24}>
-            <Card className={styles.surfaceCard} title="恢复设置">
+          <div className={styles.settingsHalf}>
+            <Card className={`${styles.surfaceCard} ${styles.settingsGridCard}`} title="恢复设置">
               <ResetSettings />
             </Card>
-          </Col>
-          <Col xs={24}>
-            <Card className={styles.surfaceCard} title="更新与关于">
+          </div>
+          <div className={styles.settingsHalf}>
+            <Card className={`${styles.surfaceCard} ${styles.settingsGridCard}`} title="更新与关于">
               <SoftwareUpdate>
                 <div className={styles.aboutIdentity}>
                   <Text strong>DockMapper</Text>
@@ -387,8 +419,8 @@ export default function GeneralSettings() {
                 </Button>
               </SoftwareUpdate>
             </Card>
-          </Col>
-        </Row>
+          </div>
+        </div>
       </Form>
     </div>
   );

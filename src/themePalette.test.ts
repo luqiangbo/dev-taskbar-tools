@@ -1,13 +1,17 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  DARK_THEME_PRESETS,
+  LIGHT_THEME_PRESETS,
   THEME_PRESETS,
   accentColors,
   applyTheme,
+  contrastRatio,
   DEFAULT_ACCENT_COLOR,
   DEFAULT_THEME_PRESET,
   parseAccent,
   parseThemeMode,
   parseThemePreset,
+  resolveDesignTokens,
   resolveTheme,
   resolveThemePalette,
   themePalettes,
@@ -33,6 +37,11 @@ describe("主题颜色", () => {
       applyTheme("light", "#8878d8");
       expect(root.dataset.theme).toBe("light");
       expect(properties.get("--surface-base")).toBe(themePalettes.light["surface-base"]);
+      expect(properties.get("--color-surface")).toBe(themePalettes.light["surface-base"]);
+      expect(properties.get("--color-bg")).toBe(themePalettes.light["window-bg"]);
+      expect(properties.get("--color-text")).toBe(themePalettes.light["text-primary"]);
+      expect(properties.get("--color-text-secondary")).toBe(themePalettes.light["text-secondary"]);
+      expect(properties.get("--motion-fast")).toBe("150ms");
       expect(properties.get("--text-primary")).toBe(themePalettes.light["text-primary"]);
       expect(properties.get("--accent-ink")).toBe(accentColors("#8878d8", "light").foreground);
       expect(properties.get("--accent-soft")).toBe(accentColors("#8878d8", "light").soft);
@@ -47,8 +56,11 @@ describe("主题颜色", () => {
     expect(accentColors("#8878d8", "dark").solid).toBe("#8878d8");
     expect(parseThemePreset(null)).toBe(DEFAULT_THEME_PRESET);
     expect(parseThemePreset("unknown")).toBe(DEFAULT_THEME_PRESET);
-    expect(parseThemePreset("vscode")).toBe("vscode");
-    expect(THEME_PRESETS.length).toBeGreaterThanOrEqual(8);
+    expect(parseThemePreset("vscode")).toBe("linear-carbon");
+    expect(parseThemePreset("github")).toBe("crisp-daylight");
+    expect(LIGHT_THEME_PRESETS.length).toBe(5);
+    expect(DARK_THEME_PRESETS.length).toBe(6);
+    expect(THEME_PRESETS.length).toBe(11);
     for (const preset of THEME_PRESETS) {
       expect(parseAccent(preset.accent)).toBe(preset.accent);
       expect(parseThemePreset(preset.id)).toBe(preset.id);
@@ -74,7 +86,23 @@ describe("主题颜色", () => {
     for (const palette of Object.values(themePalettes))
       for (const value of Object.values(palette)) expect(value).not.toContain("var(");
     expect(themePalettes.light["surface-base"]).toBe("#ffffff");
-    expect(themePalettes.light["surface-muted"]).toBe("#f0f3f6");
-    expect(themePalettes.dark["surface-base"]).toBe("#161b22");
+    expect(themePalettes.light["surface-muted"]).toBe("#e2eaf3");
+    expect(themePalettes.dark["surface-base"]).toBe("#162432");
+  });
+  it("所有亮色与暗色主题的正文及次要文字对比度均满足 WCAG AA (>= 4.5:1)", () => {
+    expect(DEFAULT_THEME_PRESET).toBe("cool-mist");
+    for (const preset of THEME_PRESETS) {
+      const mode = preset.appearance;
+      const tokens = resolveDesignTokens(preset.id, mode, preset.accent);
+      expect(contrastRatio(tokens.colorText, tokens.colorSurface)).toBeGreaterThanOrEqual(4.5);
+      expect(
+        contrastRatio(tokens.colorTextSecondary, tokens.colorSurface),
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(tokens.colorText, tokens.colorBg)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(tokens.colorText, tokens.colorSider)).toBeGreaterThanOrEqual(4.5);
+      // 3-layer tonal depth: canvas != sider != card surface
+      expect(tokens.colorBg).not.toBe(tokens.colorSurface);
+      expect(tokens.colorSider).not.toBe(tokens.colorSurface);
+    }
   });
 });

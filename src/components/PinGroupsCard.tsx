@@ -10,9 +10,10 @@ import {
   Popconfirm,
   Space,
   Tag,
+  Tooltip,
   Typography,
 } from "antd";
-import { Eye, EyeOff, Plus, X } from "lucide-react";
+import { Eye, EyeOff, Trash2, X } from "lucide-react";
 import type { PinGroup } from "../types";
 import { errorMessage, MAIN_EVENTS, pinGroupApi } from "../api/commands";
 import { usePageActive } from "./PageActivity";
@@ -88,7 +89,6 @@ export default function PinGroupsCard() {
           />
           <Button
             type="primary"
-            icon={<Plus size={14} />}
             loading={busy}
             disabled={!name.trim()}
             onClick={() => void createGroup()}
@@ -119,57 +119,60 @@ export default function PinGroupsCard() {
                   <Text type="secondary">{group.member_pin_ids.length} 张贴图</Text>
                 </Space>
                 <Space size={4}>
-                  <Button
-                    size="small"
-                    type="text"
-                    icon={<Eye size={14} />}
-                    onClick={() =>
-                      void pinGroupApi
-                        .setVisibility(group.id, true)
-                        .catch((cause) =>
-                          notification.error({
-                            message: "显示分组贴图失败",
-                            description: errorMessage(cause),
-                          }),
-                        )
-                    }
-                  >
-                    显示
-                  </Button>
-                  <Button
-                    size="small"
-                    type="text"
-                    icon={<EyeOff size={14} />}
-                    onClick={() =>
-                      void pinGroupApi
-                        .setVisibility(group.id, false)
-                        .catch((cause) =>
-                          notification.error({
-                            message: "隐藏分组贴图失败",
-                            description: errorMessage(cause),
-                          }),
-                        )
-                    }
-                  >
-                    隐藏
-                  </Button>
-                  <Button
-                    size="small"
-                    type="text"
-                    icon={<X size={14} />}
-                    onClick={() =>
-                      void pinGroupApi
-                        .closeGroup(group.id)
-                        .catch((cause) =>
-                          notification.error({
-                            message: "关闭分组贴图失败",
-                            description: errorMessage(cause),
-                          }),
-                        )
-                    }
-                  >
-                    关闭组内贴图
-                  </Button>
+                  <Tooltip title="显示组内贴图">
+                    <Button
+                      size="small"
+                      type="text"
+                      aria-label="显示组内贴图"
+                      icon={<Eye size={14} />}
+                      onClick={() =>
+                        void pinGroupApi
+                          .setVisibility(group.id, true)
+                          .catch((cause) =>
+                            notification.error({
+                              message: "显示分组贴图失败",
+                              description: errorMessage(cause),
+                            }),
+                          )
+                      }
+                    />
+                  </Tooltip>
+                  <Tooltip title="隐藏组内贴图">
+                    <Button
+                      size="small"
+                      type="text"
+                      aria-label="隐藏组内贴图"
+                      icon={<EyeOff size={14} />}
+                      onClick={() =>
+                        void pinGroupApi
+                          .setVisibility(group.id, false)
+                          .catch((cause) =>
+                            notification.error({
+                              message: "隐藏分组贴图失败",
+                              description: errorMessage(cause),
+                            }),
+                          )
+                      }
+                    />
+                  </Tooltip>
+                  <Tooltip title="关闭组内贴图">
+                    <Button
+                      size="small"
+                      type="text"
+                      aria-label="关闭组内贴图"
+                      icon={<X size={14} />}
+                      onClick={() =>
+                        void pinGroupApi
+                          .closeGroup(group.id)
+                          .catch((cause) =>
+                            notification.error({
+                              message: "关闭分组贴图失败",
+                              description: errorMessage(cause),
+                            }),
+                          )
+                      }
+                    />
+                  </Tooltip>
                   <Popconfirm
                     title={`删除分组「${group.name}」？`}
                     okText="删除"
@@ -187,9 +190,15 @@ export default function PinGroupsCard() {
                         )
                     }
                   >
-                    <Button size="small" type="text" danger>
-                      删除
-                    </Button>
+                    <Tooltip title="删除分组">
+                      <Button
+                        size="small"
+                        type="text"
+                        danger
+                        aria-label="删除分组"
+                        icon={<Trash2 size={14} />}
+                      />
+                    </Tooltip>
                   </Popconfirm>
                 </Space>
               </div>

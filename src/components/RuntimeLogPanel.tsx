@@ -77,7 +77,7 @@ function RuntimeLogPanel() {
   const [deleting, setDeleting] = useState(false);
   const operation = useRef(false);
   const clearing = useRef(false);
-  const { notification } = AntApp.useApp();
+  const { message, notification } = AntApp.useApp();
   useEffect(() => {
     const controller = createLogPoller(
       () => invokeCommand("get_runtime_logs"),
@@ -151,11 +151,11 @@ function RuntimeLogPanel() {
       await flushLogs();
       const value = await invokeCommand("get_runtime_log_text");
       if (!value.trim()) {
-        notification.info({ message: "暂无可复制的运行日志" });
+        void message.info("暂无可复制的运行日志");
         return;
       }
       if (!(await invokeCommand("copy_text", { value }))) throw new Error("剪贴板未完成写入");
-      notification.success({ message: "已复制全部运行日志" });
+      void message.success("已复制全部运行日志");
     } catch (error) {
       notification.error({ message: "复制日志失败", description: errorMessage(error) });
     } finally {
@@ -174,7 +174,7 @@ function RuntimeLogPanel() {
       await invokeCommand("clear_runtime_logs");
       anchor.current = null;
       poller.current?.clearSnapshot();
-      notification.success({ message: "已删除全部运行日志" });
+      void message.success("已删除全部运行日志");
     } catch (error) {
       notification.error({ message: "删除日志失败", description: errorMessage(error) });
     } finally {

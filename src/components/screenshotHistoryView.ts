@@ -28,7 +28,7 @@ export interface ScreenshotHistoryView {
 export const DEFAULT_SCREENSHOT_HISTORY_VIEW: ScreenshotHistoryView = {
   sort: "newest",
   filter: "all",
-  columns: 3,
+  columns: 0,
   startDate: "",
   endDate: "",
 };
@@ -67,7 +67,7 @@ export function parseScreenshotHistoryView(value: string | null): ScreenshotHist
       columns:
         typeof parsed.columns === "number" &&
         Number.isInteger(parsed.columns) &&
-        parsed.columns >= 1 &&
+        parsed.columns >= 0 &&
         parsed.columns <= 10
           ? parsed.columns
           : (LEGACY_DENSITY_COLUMNS[String(parsed.density)] ??
@@ -166,6 +166,7 @@ export function responsiveHistoryColumnCount(
   selected: number,
   screens: { sm?: boolean; lg?: boolean },
 ): number {
+  if (selected === 0) return 0;
   const columns = Math.min(10, Math.max(1, Math.round(selected)));
   if (screens.lg) return columns;
   return screens.sm ? Math.min(2, columns) : 1;

@@ -108,7 +108,11 @@ describe("screenshot history view", () => {
     expect(
       parseScreenshotHistoryView(JSON.stringify({ sort: "oldest", filter: "invalid", columns: 7 })),
     ).toEqual({ ...DEFAULT_SCREENSHOT_HISTORY_VIEW, sort: "oldest", filter: "all", columns: 7 });
-    expect(parseScreenshotHistoryView(JSON.stringify({ columns: 0 }))).toEqual(
+    expect(parseScreenshotHistoryView(JSON.stringify({ columns: 0 }))).toEqual({
+      ...DEFAULT_SCREENSHOT_HISTORY_VIEW,
+      columns: 0,
+    });
+    expect(parseScreenshotHistoryView(JSON.stringify({ columns: -1 }))).toEqual(
       DEFAULT_SCREENSHOT_HISTORY_VIEW,
     );
     expect(parseScreenshotHistoryView("not-json")).toEqual(DEFAULT_SCREENSHOT_HISTORY_VIEW);
@@ -121,6 +125,7 @@ describe("screenshot history view", () => {
   });
 
   it("limits visible masonry columns without changing the user's desktop preference", () => {
+    expect(responsiveHistoryColumnCount(0, {})).toBe(0);
     expect(responsiveHistoryColumnCount(8, {})).toBe(1);
     expect(responsiveHistoryColumnCount(8, { sm: true })).toBe(2);
     expect(responsiveHistoryColumnCount(8, { sm: true, lg: true })).toBe(8);

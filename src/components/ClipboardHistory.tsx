@@ -7,7 +7,6 @@ import {
   Card,
   Drawer,
   Empty,
-  Grid,
   Input,
   InputNumber,
   Popconfirm,
@@ -26,12 +25,9 @@ import {
   Copy,
   FileImage,
   FileText,
-  LayoutGrid,
   ScanText,
   Search,
-  Settings,
   Star,
-  Table2,
   Trash2,
 } from "lucide-react";
 import type { ClipboardConfig, ClipboardItem } from "../types";
@@ -132,7 +128,6 @@ function ClipboardImagePreview({ id, compact = false }: { id: string; compact?: 
 
 export default function ClipboardHistory() {
   const active = usePageActive();
-  const screens = Grid.useBreakpoint();
   const { message, notification } = AntApp.useApp();
   const [filter, setFilter] = useState<FilterKey>("all");
   const [viewMode, setViewMode] = useState<ViewMode>(loadViewMode);
@@ -343,37 +338,18 @@ export default function ClipboardHistory() {
     },
   ];
 
-  const masonryColumns = screens.xl ? 3 : screens.md ? 2 : 1;
-
   return (
     <div className={styles.page}>
       <Card className={styles.surfaceCard}>
         <Space orientation="vertical" size="middle" style={{ width: "100%" }}>
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              flexWrap: "wrap",
-              gap: 8,
-            }}
-          >
-            <Segmented
-              value={filter}
-              options={FILTER_OPTIONS}
-              onChange={(value) => setFilter(value as FilterKey)}
-            />
+          <div className={styles.historyTitleRow}>
+            <div className={styles.historyHeading}>
+              <Text strong>剪贴板历史</Text>
+              <span className={styles.description}>
+                自动记录复制的文本、代码与图片，支持快捷键快速粘贴
+              </span>
+            </div>
             <Space wrap size={8}>
-              <Segmented
-                size="small"
-                aria-label="切换剪贴板视图"
-                value={viewMode}
-                options={[
-                  { value: "masonry", label: "瀑布流", icon: <LayoutGrid size={14} /> },
-                  { value: "table", label: "表格", icon: <Table2 size={14} /> },
-                ]}
-                onChange={(value) => handleViewModeChange(value as ViewMode)}
-              />
               <Popconfirm
                 title="清空所有未收藏的剪贴板记录？"
                 okText="清空"
@@ -381,18 +357,26 @@ export default function ClipboardHistory() {
                 cancelText="取消"
                 onConfirm={() => void handleClear()}
               >
-                <Button size="small" danger icon={<Trash2 size={14} />}>
-                  清空未收藏
-                </Button>
+                <Button danger>清空未收藏</Button>
               </Popconfirm>
-              <Button
-                size="small"
-                icon={<Settings size={14} />}
-                onClick={() => setSettingsOpen(true)}
-              >
-                设置
-              </Button>
+              <Button onClick={() => setSettingsOpen(true)}>设置</Button>
             </Space>
+          </div>
+          <div className={styles.clipboardFilterBar}>
+            <Segmented
+              value={filter}
+              options={FILTER_OPTIONS}
+              onChange={(value) => setFilter(value as FilterKey)}
+            />
+            <Segmented
+              aria-label="切换剪贴板视图"
+              value={viewMode}
+              options={[
+                { value: "masonry", label: "瀑布流" },
+                { value: "table", label: "表格" },
+              ]}
+              onChange={(value) => handleViewModeChange(value as ViewMode)}
+            />
           </div>
           <Input
             allowClear
@@ -447,7 +431,7 @@ export default function ClipboardHistory() {
               pagination={{ pageSize: 20, hideOnSinglePage: true, showSizeChanger: false }}
             />
           ) : (
-            <div style={{ columnCount: masonryColumns, columnGap: 12 }}>
+            <div className={styles.clipboardMasonry}>
               {items.map((item) => (
                 <div key={item.id} style={{ breakInside: "avoid", marginBottom: 12 }}>
                   <Card
@@ -549,12 +533,17 @@ export default function ClipboardHistory() {
         title="剪贴板历史设置"
         open={active && settingsOpen}
         onClose={() => setSettingsOpen(false)}
-        size={400}
+        size={440}
       >
         {config && (
-          <Space orientation="vertical" size="middle" style={{ width: "100%" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span>快速粘贴快捷键</span>
+          <div className={styles.settingsGroup}>
+            <div className={styles.settingRowStacked}>
+              <div className={styles.settingCopy}>
+                <Text strong>快速粘贴快捷键</Text>
+                <span className={styles.description}>
+                  在任意应用按下以呼出快速粘贴浮窗
+                </span>
+              </div>
               <ShortcutSelect
                 value={config.shortcut}
                 disabled={savingConfig}
@@ -562,24 +551,33 @@ export default function ClipboardHistory() {
                 onChange={(shortcut) => void saveConfig({ shortcut })}
               />
             </div>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span>启用自动记录</span>
+            <div className={styles.settingRow}>
+              <div className={styles.settingCopy}>
+                <Text strong>启用自动记录</Text>
+                <span className={styles.description}>自动监听并保存剪贴板新内容</span>
+              </div>
               <Switch
                 loading={savingConfig}
                 checked={config.enabled}
                 onChange={(enabled) => void saveConfig({ enabled })}
               />
             </div>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span>记录剪贴板图片</span>
+            <div className={styles.settingRow}>
+              <div className={styles.settingCopy}>
+                <Text strong>记录剪贴板图片</Text>
+                <span className={styles.description}>复制截图或图片时自动存入历史</span>
+              </div>
               <Switch
                 loading={savingConfig}
                 checked={config.record_images}
                 onChange={(record_images) => void saveConfig({ record_images })}
               />
             </div>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span>最大未收藏条数</span>
+            <div className={styles.settingRow}>
+              <div className={styles.settingCopy}>
+                <Text strong>最大未收藏条数</Text>
+                <span className={styles.description}>超出上限后按时间自动清理旧记录</span>
+              </div>
               <InputNumber
                 min={20}
                 max={5000}
@@ -590,8 +588,11 @@ export default function ClipboardHistory() {
                 }}
               />
             </div>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span>保留天数</span>
+            <div className={styles.settingRow}>
+              <div className={styles.settingCopy}>
+                <Text strong>保留天数</Text>
+                <span className={styles.description}>未收藏记录超过天数后自动过期</span>
+              </div>
               <InputNumber
                 min={1}
                 max={365}
@@ -602,7 +603,7 @@ export default function ClipboardHistory() {
                 }}
               />
             </div>
-          </Space>
+          </div>
         )}
       </Drawer>
     </div>

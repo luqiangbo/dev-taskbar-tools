@@ -23,7 +23,7 @@ interface ThemeContextValue {
   resolved: "light" | "dark";
   accentColor: string;
   setMode: (mode: ThemeMode) => void;
-  setPreset: (preset: ThemePresetId) => void;
+  setPreset: (preset: ThemePresetId, mode?: ThemeMode) => void;
   setAccentColor: (color: string) => void;
 }
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -38,10 +38,23 @@ export function ThemeProvider({ children }: PropsWithChildren) {
       ...state,
       setMode: (mode) => {
         localStorage.setItem(THEME_KEY, mode);
+        const currentPreset = getThemePreset(
+          parseThemePreset(localStorage.getItem(THEME_PRESET_KEY)),
+        );
+        if (mode === "light" && currentPreset.appearance !== "light") {
+          localStorage.setItem(THEME_PRESET_KEY, "crisp-daylight");
+          localStorage.setItem(ACCENT_COLOR_KEY, getThemePreset("crisp-daylight").accent);
+        } else if (mode === "dark" && currentPreset.appearance !== "dark") {
+          localStorage.setItem(THEME_PRESET_KEY, "cool-mist");
+          localStorage.setItem(ACCENT_COLOR_KEY, getThemePreset("cool-mist").accent);
+        }
         notifyTheme();
       },
-      setPreset: (preset) => {
+      setPreset: (preset, nextMode) => {
         const nextPreset = parseThemePreset(preset);
+        if (nextMode) {
+          localStorage.setItem(THEME_KEY, nextMode);
+        }
         localStorage.setItem(THEME_PRESET_KEY, nextPreset);
         localStorage.setItem(ACCENT_COLOR_KEY, getThemePreset(nextPreset).accent);
         notifyTheme();

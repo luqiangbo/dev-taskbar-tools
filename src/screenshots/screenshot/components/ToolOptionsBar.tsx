@@ -668,7 +668,7 @@ const ToolOptionsBar = forwardRef<HTMLDivElement, Props>(function ToolOptionsBar
       {styleSaveFailed && (
         <span role="status" className="tool-options__hint">
           保存失败
-          <Button type="link" size="small" loading={styleSaving} onClick={onRetryStyleSave}>
+          <Button size="small" loading={styleSaving} onClick={onRetryStyleSave}>
             重试
           </Button>
         </span>

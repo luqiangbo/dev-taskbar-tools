@@ -47,7 +47,6 @@ export default function UiFontSettings() {
       try {
         await invokeCommand("set_ui_font", { font });
         retryFont();
-        notification.success({ message: "界面字体已保存" });
       } catch (error) {
         notification.error({ message: "修改界面字体失败", description: errorMessage(error) });
         retryFont();

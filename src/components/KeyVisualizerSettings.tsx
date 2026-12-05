@@ -7,7 +7,6 @@ import {
   Card,
   Col,
   Form,
-  Grid,
   InputNumber,
   Row,
   Spin,
@@ -15,7 +14,6 @@ import {
   Tag,
   Typography,
 } from "antd";
-import { Crosshair, Undo2 } from "lucide-react";
 import { errorMessage, keyVisualizerApi, MAIN_EVENTS } from "../api/commands";
 import type {
   KeyVisualizerConfig,
@@ -87,7 +85,6 @@ export default function KeyVisualizerSettings() {
   const active = usePageActive();
   const reads = usePageReadGuard();
   const loaded = useRef(false);
-  const screens = Grid.useBreakpoint();
   const { notification } = AntApp.useApp();
   const [form] = Form.useForm<KeyVisualizerConfig>();
   const [saved, setSaved] = useState<KeyVisualizerConfig | null>(null);
@@ -293,7 +290,6 @@ export default function KeyVisualizerSettings() {
     setErrorKind(null);
     try {
       setStatus(await keyVisualizerApi.retry());
-      notification.success({ message: "按键展示已重新启动" });
     } catch (reason) {
       setError(errorMessage(reason));
       setErrorKind("status");
@@ -419,21 +415,19 @@ export default function KeyVisualizerSettings() {
                   <Text strong>展示内容</Text>
                   <Text type="secondary">至少选择一种内容</Text>
                 </div>
-                <Row gutter={[screens.lg ? 8 : 6, 8]}>
+                <div className={styles.visualizerOptionsGrid}>
                   {CONTENT_FIELDS.map((item) => (
-                    <Col xs={24} lg={12} key={item.name}>
-                      <div className={styles.visualizerOption}>
-                        <div>
-                          <Text strong>{item.label}</Text>
-                          <span className={styles.description}>{item.description}</span>
-                        </div>
-                        <Form.Item name={item.name} valuePropName="checked">
-                          <Switch />
-                        </Form.Item>
+                    <div className={styles.visualizerOption} key={item.name}>
+                      <div>
+                        <Text strong>{item.label}</Text>
+                        <span className={styles.description}>{item.description}</span>
                       </div>
-                    </Col>
+                      <Form.Item name={item.name} valuePropName="checked">
+                        <Switch />
+                      </Form.Item>
+                    </div>
                   ))}
-                </Row>
+                </div>
               </section>
 
               <section className={styles.visualizerSection}>
@@ -490,7 +484,6 @@ export default function KeyVisualizerSettings() {
                 </div>
                 <div className={styles.visualizerFooterActions}>
                   <Button
-                    icon={<Crosshair size={14} />}
                     disabled={
                       dirty ||
                       saving ||
@@ -504,7 +497,6 @@ export default function KeyVisualizerSettings() {
                     定位鼠标
                   </Button>
                   <Button
-                    icon={<Undo2 size={14} />}
                     disabled={!dirty || saving}
                     onClick={() => {
                       invalidateSave();

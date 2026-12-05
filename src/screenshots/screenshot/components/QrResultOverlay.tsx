@@ -80,7 +80,6 @@ export function QrResultOverlay({
             )}
             <Button
               size="small"
-              type="text"
               aria-label="关闭二维码提示"
               onClick={() => {
                 revision.current++;

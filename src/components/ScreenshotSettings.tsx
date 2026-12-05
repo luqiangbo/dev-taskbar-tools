@@ -92,7 +92,7 @@ function ScreenshotSettings({ activeTab, onActiveTabChange }: ScreenshotSettings
   const reads = usePageReadGuard();
   const statusReads = usePageReadGuard();
   const loaded = useRef(false);
-  const { notification } = AntApp.useApp();
+  const { message, notification } = AntApp.useApp();
   const isLg = useMediaQuery("(min-width: 992px)");
   const [form] = Form.useForm<ScreenshotConfig>();
   const [saved, setSaved] = useState<ScreenshotConfig | null>(null);
@@ -252,7 +252,7 @@ function ScreenshotSettings({ activeTab, onActiveTabChange }: ScreenshotSettings
       form.setFields(shortcutFields.map(([name]) => ({ name, errors: [] })));
       await refreshStatuses();
       if (result.error) throw result.error;
-      notification.success({ message: "已恢复默认截图快捷键" });
+      void message.success("已恢复默认截图快捷键");
     } catch (error) {
       notification.error({ message: "恢复默认快捷键失败", description: errorMessage(error) });
     } finally {
@@ -328,19 +328,12 @@ function ScreenshotSettings({ activeTab, onActiveTabChange }: ScreenshotSettings
               </Button>
               <Button
                 onClick={() =>
-                  void invokeCommand("start_delayed_screenshot", { delaySecs: 3 })
-                    .then(() =>
-                      notification.info({
-                        message: "已开始 3 秒延时截图",
-                        description: "请切换到目标窗口，3 秒后将自动捕获。",
-                      }),
-                    )
-                    .catch((error) =>
-                      notification.error({
-                        message: "启动延时截图失败",
-                        description: errorMessage(error),
-                      }),
-                    )
+                  void invokeCommand("start_delayed_screenshot", { delaySecs: 3 }).catch((error) =>
+                    notification.error({
+                      message: "启动延时截图失败",
+                      description: errorMessage(error),
+                    }),
+                  )
                 }
               >
                 延时 3 秒截图
@@ -348,39 +341,36 @@ function ScreenshotSettings({ activeTab, onActiveTabChange }: ScreenshotSettings
             </Space>
           </div>
           <div className={`${styles.settingRow} ${styles.shortcutSection}`}>
-            <Row className={styles.shortcutHeader} gutter={[12, 8]} align="middle">
-              <Col flex="auto">
-                <div className={styles.settingCopy}>
-                  <Text strong>全局快捷键</Text>
-                  <span className={styles.description}>
-                    仅保留截图与贴图 3 项核心全局热键，减少记忆与冲突；其余操作直接在贴图或截图内按键即可。
-                  </span>
-                </div>
-              </Col>
-              <Col>
-                <Space wrap size={8}>
-                  <Button
-                    disabled={saving}
-                    onClick={() => {
-                      const next = applyLowConflictShortcuts(form.getFieldsValue(true));
-                      form.setFieldsValue(next);
-                      scheduleSave(next);
-                    }}
-                  >
-                    推荐低冲突组合
-                  </Button>
-                  <Button loading={saving} onClick={() => void resetShortcuts()}>
-                    恢复默认
-                  </Button>
-                </Space>
-              </Col>
-            </Row>
+            <div className={styles.shortcutHeader}>
+              <div className={styles.settingCopy}>
+                <Text strong>全局快捷键</Text>
+                <span className={styles.description}>
+                  仅保留截图与贴图 3 项核心全局热键，减少记忆与冲突；其余操作直接在贴图或截图内按键即可。
+                </span>
+              </div>
+              <Space wrap size={8}>
+                <Button
+                  size="small"
+                  disabled={saving}
+                  onClick={() => {
+                    const next = applyLowConflictShortcuts(form.getFieldsValue(true));
+                    form.setFieldsValue(next);
+                    scheduleSave(next);
+                  }}
+                >
+                  推荐低冲突组合
+                </Button>
+                <Button size="small" loading={saving} onClick={() => void resetShortcuts()}>
+                  恢复默认
+                </Button>
+              </Space>
+            </div>
             <div className={styles.shortcutList}>
               {coreShortcutFields.map(([name, label, detail, id]) => (
                 <div className={styles.shortcutItem} key={name}>
                   <div className={styles.shortcutCopy}>
                     <div className={styles.shortcutName}>
-                      <Text>{label}</Text>
+                      <Text strong>{label}</Text>
                       {status(id)}
                     </div>
                     <span className={styles.description}>{detail}</span>
@@ -406,16 +396,13 @@ function ScreenshotSettings({ activeTab, onActiveTabChange }: ScreenshotSettings
           <Form.Item name="experience" style={{ marginBottom: 4 }}>
             <CaptureExperienceSettings />
           </Form.Item>
-          <Form.Item name="save_directory" label="默认保存目录">
-            <Input
-              readOnly
-              placeholder="未设置时默认保存到系统图片目录"
-              addonAfter={
-                <Button type="link" size="small" onClick={() => void chooseDirectory()}>
-                  选择目录
-                </Button>
-              }
-            />
+          <Form.Item label="默认保存目录">
+            <Space.Compact style={{ width: "100%" }}>
+              <Form.Item name="save_directory" noStyle>
+                <Input readOnly placeholder="未设置时默认保存到系统图片目录" />
+              </Form.Item>
+              <Button onClick={() => void chooseDirectory()}>选择目录</Button>
+            </Space.Compact>
           </Form.Item>
           <Row gutter={isLg ? 14 : 10}>
             <Col xs={24} md={8}>
@@ -452,35 +439,39 @@ function ScreenshotSettings({ activeTab, onActiveTabChange }: ScreenshotSettings
           <Form.Item name="toolbar_tools" className={styles.screenshotToolbarField}>
             <ScreenshotToolbarSettings />
           </Form.Item>
-          <Form.Item
-            name="text_font_favorites"
-            label={
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-                <span>截图常用字体（最多 10 个）</span>
-                <Button
-                  type="link"
-                  size="small"
-                  style={{ padding: 0, height: "auto" }}
-                  onClick={() => {
-                    const next = [...DEFAULT_FONT_FAVORITES];
-                    form.setFieldValue("text_font_favorites", next);
-                    scheduleSave({ ...form.getFieldsValue(true), text_font_favorites: next });
-                  }}
-                >
-                  恢复默认
-                </Button>
-              </span>
-            }
-            initialValue={DEFAULT_FONT_FAVORITES}
-            extra="优先使用本机已安装字体；未安装的字体会由系统回退显示。"
-          >
-            <Select
-              mode="multiple"
-              maxCount={10}
-              optionFilterProp="label"
-              options={SYSTEM_FONTS.map((font) => ({ value: font.key, label: font.label }))}
-            />
-          </Form.Item>
+          <section className={styles.settingDividerTop}>
+            <div className={styles.screenshotToolsHeading}>
+              <div className={styles.settingCopy}>
+                <strong>截图常用字体（最多 10 个）</strong>
+                <span className={styles.description}>
+                  优先使用本机已安装字体；未安装的字体会由系统回退显示。
+                </span>
+              </div>
+              <Button
+                size="small"
+                onClick={() => {
+                  const next = [...DEFAULT_FONT_FAVORITES];
+                  form.setFieldValue("text_font_favorites", next);
+                  scheduleSave({ ...form.getFieldsValue(true), text_font_favorites: next });
+                }}
+              >
+                恢复默认
+              </Button>
+            </div>
+            <Form.Item
+              name="text_font_favorites"
+              initialValue={DEFAULT_FONT_FAVORITES}
+              style={{ marginBottom: 0 }}
+            >
+              <Select
+                aria-label="截图常用字体（最多 10 个）"
+                mode="multiple"
+                maxCount={10}
+                optionFilterProp="label"
+                options={SYSTEM_FONTS.map((font) => ({ value: font.key, label: font.label }))}
+              />
+            </Form.Item>
+          </section>
           {saveError && (
             <Alert
               type="error"

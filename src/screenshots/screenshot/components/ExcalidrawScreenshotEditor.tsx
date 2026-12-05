@@ -1177,6 +1177,7 @@ const ExcalidrawScreenshotEditor = forwardRef<ExcalidrawScreenshotEditorHandle, 
           </div>
         )}
         <Excalidraw
+          theme={document.documentElement.dataset.theme === "dark" ? "dark" : "light"}
           excalidrawAPI={handleApi}
           initialData={EXCALIDRAW_INITIAL_DATA}
           zenModeEnabled

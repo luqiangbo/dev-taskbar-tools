@@ -8,13 +8,6 @@ import {
 import { resolveTranslationGuide } from "./translationGuides";
 import styles from "./TranslationSettings.module.scss";
 import {
-  Check,
-  CircleHelp,
-  Copy,
-  ExternalLink,
-  Languages,
-} from "lucide-react";
-import {
   DEFAULT_TRIAL_TEXT,
   TRIAL_TEXT_PRESETS,
   TranslationTrial,
@@ -341,7 +334,6 @@ export default function TranslationSettings() {
           <Button
             size="small"
             type="primary"
-            icon={<Languages size={14} />}
             loading={trialState.pending}
             disabled={
               Boolean(testError || settingsError) ||
@@ -377,7 +369,6 @@ export default function TranslationSettings() {
                 />
                 <Button
                   size="small"
-                  type="text"
                   onClick={() => {
                     trial.invalidate();
                     setTestText(testText ? "" : DEFAULT_TRIAL_TEXT);
@@ -411,9 +402,7 @@ export default function TranslationSettings() {
               </span>
               <Button
                 size="small"
-                type="text"
                 disabled={!trialState.result || trialState.pending}
-                icon={trialState.copy === "copied" ? <Check size={14} /> : <Copy size={14} />}
                 onClick={() => void trial.copy(translationApi.copy)}
               >
                 {trialState.copy === "copied" ? "已复制" : "复制"}
@@ -478,9 +467,7 @@ export default function TranslationSettings() {
           extra={
             <div className={styles.headerActions}>
               <Button
-                type="text"
                 size="small"
-                icon={<CircleHelp size={14} />}
                 onClick={() => setGuideOpen(true)}
               >
                 配置教程
@@ -549,9 +536,7 @@ export default function TranslationSettings() {
                 </span>
               ) : (
                 <Button
-                  type="link"
                   size="small"
-                  icon={<ExternalLink size={14} />}
                   className={styles.applyLink}
                   onClick={() => link(applyUrl)}
                 >
@@ -643,7 +628,7 @@ export default function TranslationSettings() {
                           onChange={(event) => change({ [keyField]: event.target.value || null })}
                         />
                         <Button
-                          type="text"
+                          size="small"
                           disabled={!configured && draft[keyField] === null}
                           onClick={() => change({ [keyField]: "" })}
                         >
@@ -800,8 +785,6 @@ export default function TranslationSettings() {
                   <code>{guide.baseUrl}</code>
                   <Button
                     size="small"
-                    type="text"
-                    icon={copiedField === "baseUrl" ? <Check size={14} /> : <Copy size={14} />}
                     onClick={() => copyGuideValue("baseUrl", guide.baseUrl!, "接口地址")}
                   >
                     {copiedField === "baseUrl" ? "已复制" : "复制"}
@@ -814,8 +797,6 @@ export default function TranslationSettings() {
                   <code>{guide.model}</code>
                   <Button
                     size="small"
-                    type="text"
-                    icon={copiedField === "model" ? <Check size={14} /> : <Copy size={14} />}
                     onClick={() => copyGuideValue("model", guide.model!, "模型名称")}
                   >
                     {copiedField === "model" ? "已复制" : "复制"}
@@ -829,14 +810,12 @@ export default function TranslationSettings() {
             <Button
               type="primary"
               size="small"
-              icon={<ExternalLink size={14} />}
               onClick={() => link(guide.keyUrl)}
             >
               {guide.keyUrlLabel}
             </Button>
             <Button
               size="small"
-              icon={copiedField === "keyUrl" ? <Check size={14} /> : <Copy size={14} />}
               onClick={() => copyGuideValue("keyUrl", guide.keyUrl, "申请链接")}
             >
               {copiedField === "keyUrl" ? "已复制链接" : "复制 Key 网址"}

@@ -6,8 +6,6 @@ import {
   Button,
   Form,
   Badge,
-  Collapse,
-  Dropdown,
   Empty,
   Space,
   Tooltip,
@@ -20,11 +18,7 @@ import {
 } from "antd";
 import {
   ArrowRight,
-  MoreVertical,
   Pencil,
-  Plus,
-  RotateCw,
-  Save,
   Trash2,
 } from "lucide-react";
 import type { KeyCode, KeyMapping, KeyMappingStatus, SupportedKey } from "../types";
@@ -64,8 +58,6 @@ export default function KeyMapper() {
   const [addForm] = Form.useForm<{ source: KeyCode; target: KeyCode }>();
   const [saving, setSaving] = useState(false);
   const [pendingOperation, setPendingOperation] = useState<string | null>(null);
-  const [moreOpen, setMoreOpen] = useState(false);
-  const [legacyExpanded, setLegacyExpanded] = useState<boolean | null>(null);
   const manualRefresh = useRef(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -115,7 +107,6 @@ export default function KeyMapper() {
       statusRevision.current += 1;
       setRefreshingStatus(false);
       manualRefresh.current = false;
-      setMoreOpen(false);
     }
   }, [active, loader]);
   const refreshStatus = useCallback(
@@ -248,7 +239,6 @@ export default function KeyMapper() {
       setAddVisible(false);
       setEditingId(null);
       addForm.resetFields();
-      notification.success({ message: editingId ? "映射草稿已更新" : "映射草稿已添加" });
     }
   };
   const clearLegacy = () => {
@@ -316,19 +306,6 @@ export default function KeyMapper() {
     [supportedKeys, editingRule?.target_key],
   );
   const needsAttention = legacyNeedsAttention(mapStatus, statusError ?? loadError);
-  const attentionReason = needsAttention
-    ? JSON.stringify([
-        mapStatus?.legacy?.present,
-        mapStatus?.legacy?.parse_error,
-        mapStatus?.legacy?.waiting_restart,
-        statusError,
-        loadError,
-        !!mapStatus,
-      ])
-    : "";
-  useEffect(() => {
-    if (attentionReason) setLegacyExpanded(true);
-  }, [attentionReason]);
   const legacy = mapStatus?.legacy;
   const stateColor =
     mapStatus?.state === "running"
@@ -450,10 +427,26 @@ export default function KeyMapper() {
             编辑后先保存草稿。批量写入注册表并重启 Windows 后，系统会应用这些映射。
           </Text>
         </div>
-        <Space size={8}>
+        <Space wrap size={8}>
+          <Button
+            disabled={saving}
+            loading={refreshingStatus}
+            onClick={() => {
+              if (loadError) void loader.load();
+              else void refreshStatus();
+            }}
+          >
+            刷新状态
+          </Button>
+          <Button
+            danger
+            disabled={unavailable || saving || mappings.length === 0}
+            onClick={clearRules}
+          >
+            清空所有规则
+          </Button>
           <Button
             type="primary"
-            icon={<Plus size={14} />}
             disabled={unavailable || saving}
             onClick={() => {
               setEditingId(null);
@@ -463,44 +456,6 @@ export default function KeyMapper() {
           >
             添加规则
           </Button>
-          <Dropdown
-            open={active && moreOpen}
-            onOpenChange={setMoreOpen}
-            trigger={["click"]}
-            menu={{
-              items: [
-                {
-                  key: "refresh",
-                  label: "刷新状态",
-                  icon: <RotateCw size={14} />,
-                  disabled: saving || refreshingStatus,
-                },
-                { type: "divider" },
-                {
-                  key: "clear",
-                  label: "清空所有规则",
-                  icon: <Trash2 size={14} />,
-                  danger: true,
-                  disabled: unavailable || saving || mappings.length === 0,
-                },
-              ],
-              onClick: ({ key }) => {
-                setMoreOpen(false);
-                if (key === "refresh") {
-                  if (loadError) void loader.load();
-                  else void refreshStatus();
-                } else clearRules();
-              },
-            }}
-          >
-            <Button
-              type="text"
-              aria-label="更多映射操作"
-              icon={<MoreVertical size={14} />}
-              loading={refreshingStatus}
-              disabled={saving}
-            />
-          </Dropdown>
         </Space>
       </header>
       {loadError && (
@@ -568,7 +523,6 @@ export default function KeyMapper() {
             {mapStatus?.pending_write ? "草稿已保存，待写入系统注册表。" : "可一次编辑多条规则，再统一写入。"}
           </Text>
           <Button
-            icon={<Save size={14} />}
             disabled={
               unavailable || saving || !mapStatus?.pending_write || !!statusError
             }
@@ -584,109 +538,96 @@ export default function KeyMapper() {
           </Text>
         )}
       </section>
-      <Collapse
-        ghost
-        className={ui.legacy}
-        activeKey={(legacyExpanded ?? needsAttention) ? ["legacy"] : []}
-        onChange={(keys) => setLegacyExpanded(keys.includes("legacy"))}
-        items={[
-          {
-            key: "legacy",
-            label: (
-              <div className={ui.legacyHeading}>
-                <span>当前系统映射</span>
-                <Text type={needsAttention ? "warning" : "secondary"}>
-                  {loading
-                    ? "检查中"
-                    : !legacy || statusError || loadError
-                      ? "读取失败"
-                      : legacy.waiting_restart
-                        ? "等待重启"
-                        : legacy.present
-                          ? "已读取"
-                          : "无遗留"}
+      <section className={ui.legacy}>
+        <div className={ui.legacyHeading}>
+          <Text strong>当前系统映射</Text>
+          <Text type={needsAttention ? "warning" : "secondary"}>
+            {loading
+              ? "检查中"
+              : !legacy || statusError || loadError
+                ? "读取失败"
+                : legacy.waiting_restart
+                  ? "等待重启"
+                  : legacy.present
+                    ? "已读取"
+                    : "无遗留"}
+          </Text>
+        </div>
+        <div className={ui.legacyBody}>
+          {!legacy || statusError || loadError ? (
+            <Alert
+              type={loading ? "info" : "error"}
+              showIcon
+              message={loading ? "正在读取系统映射" : "无法确认系统映射状态"}
+              description={statusError ?? loadError ?? mapStatus?.error}
+              action={
+                <Button
+                  disabled={saving}
+                  loading={refreshingStatus}
+                  onClick={() => {
+                    if (loadError) void loader.load();
+                    else void refreshStatus();
+                  }}
+                >
+                  重试读取
+                </Button>
+              }
+            />
+          ) : (
+            <>
+              {legacy.parse_error && (
+                <Alert
+                  type="warning"
+                  showIcon
+                  message="系统映射格式异常"
+                  description={legacy.parse_error}
+                />
+              )}
+              {legacy.rules.length > 0 ? (
+                <Table
+                  size="small"
+                  pagination={false}
+                  rowKey={(_, index) => String(index)}
+                  dataSource={legacy.rules}
+                  columns={[
+                    {
+                      title: "系统源键",
+                      dataIndex: "source",
+                      render: (value: string) => (
+                        <Tag className={ui.keycap}>{keyLabel(value)}</Tag>
+                      ),
+                    },
+                    {
+                      title: "系统目标键",
+                      dataIndex: "target",
+                      render: (value: string) => (
+                        <Tag className={ui.keycap}>{keyLabel(value)}</Tag>
+                      ),
+                    },
+                  ]}
+                />
+              ) : (
+                <Text type="secondary">
+                  {legacy.present ? "注册表值存在，请备份后清理。" : "没有遗留系统映射。"}
                 </Text>
-              </div>
-            ),
-            children: (
-              <div className={ui.legacyBody}>
-                {!legacy || statusError || loadError ? (
-                  <Alert
-                    type={loading ? "info" : "error"}
-                    showIcon
-                    message={loading ? "正在读取系统映射" : "无法确认系统映射状态"}
-                    description={statusError ?? loadError ?? mapStatus?.error}
-                    action={
-                      <Button
-                        disabled={saving}
-                        loading={refreshingStatus}
-                        onClick={() => {
-                          if (loadError) void loader.load();
-                          else void refreshStatus();
-                        }}
-                      >
-                        重试读取
-                      </Button>
-                    }
-                  />
-                ) : (
-                  <>
-                    {legacy.parse_error && (
-                      <Alert
-                        type="warning"
-                        showIcon
-                        message="系统映射格式异常"
-                        description={legacy.parse_error}
-                      />
-                    )}
-                    {legacy.rules.length > 0 ? (
-                      <Table
-                        size="small"
-                        pagination={false}
-                        rowKey={(_, index) => String(index)}
-                        dataSource={legacy.rules}
-                        columns={[
-                          {
-                            title: "系统源键",
-                            dataIndex: "source",
-                            render: (value: string) => (
-                              <Tag className={ui.keycap}>{keyLabel(value)}</Tag>
-                            ),
-                          },
-                          {
-                            title: "系统目标键",
-                            dataIndex: "target",
-                            render: (value: string) => (
-                              <Tag className={ui.keycap}>{keyLabel(value)}</Tag>
-                            ),
-                          },
-                        ]}
-                      />
-                    ) : (
-                      <Text type="secondary">
-                        {legacy.present ? "注册表值存在，请备份后清理。" : "没有遗留系统映射。"}
-                      </Text>
-                    )}
-                  </>
-                )}
-                <div className={ui.cleanup}>
-                  <Text type="secondary">
-                    清理影响所有工具写入的系统映射，需管理员授权并重启 Windows。独立恢复备份会保留。
-                  </Text>
-                  <Button
-                    danger
-                    disabled={!legacy || saving || !!statusError || !!loadError}
-                    loading={pendingOperation === "legacy"}
-                    onClick={clearLegacy}
-                  >
-                    清空系统映射并重置旧规则
-                  </Button>
-                </div>
-              </div>
-            ),
-          },
-        ]}
-      />
+              )}
+            </>
+          )}
+          <div className={ui.cleanup}>
+            <Text type="secondary">
+              清理影响所有工具写入的系统映射，需管理员授权并重启 Windows。独立恢复备份会保留。
+            </Text>
+            <Button
+              danger
+              disabled={!legacy || saving || !!statusError || !!loadError}
+              loading={pendingOperation === "legacy"}
+              onClick={clearLegacy}
+            >
+              清空系统映射并重置旧规则
+            </Button>
+          </div>
+        </div>
+      </section>
       <Modal
         focusTriggerAfterClose={active}
         title={editingId ? "编辑按键映射" : "添加按键映射"}

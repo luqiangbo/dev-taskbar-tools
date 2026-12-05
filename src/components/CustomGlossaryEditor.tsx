@@ -125,12 +125,12 @@ export function CustomGlossaryEditor({ value, onSave }: Props) {
                       onPressEnter={commitRow} onChange={event => setEdit({...edit,[key]:event.target.value})} />
                   : text,
               })),
-              { title: "操作", width: 114, render: (_, row) => edit?.line === row.line ? <Space size={0}>
-                <Button size="small" type="link" onClick={commitRow}>确定</Button>
-                <Button size="small" type="link" onClick={() => {setEdit(null); setError("");}}>取消</Button>
-              </Space> : <Space size={0}>
-                <Button size="small" type="link" disabled={!!edit || saving || !!validation} onClick={() => setEdit(row)}>编辑</Button>
-                <Button size="small" type="link" danger disabled={!!edit || saving}
+              { title: "操作", width: 136, render: (_, row) => edit?.line === row.line ? <Space size={4}>
+                <Button size="small" type="primary" onClick={commitRow}>确定</Button>
+                <Button size="small" onClick={() => {setEdit(null); setError("");}}>取消</Button>
+              </Space> : <Space size={4}>
+                <Button size="small" disabled={!!edit || saving || !!validation} onClick={() => setEdit(row)}>编辑</Button>
+                <Button size="small" danger disabled={!!edit || saving}
                   onClick={() => {lines.splice(row.line - 1, 1); change(lines.join("\n"));}}>删除</Button>
               </Space> },
             ]} />

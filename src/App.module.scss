@@ -7,13 +7,14 @@ $compact-radius: 6px;
   height: 100vh;
   padding: 10px;
   overflow: visible !important;
-  background: var(--main-window-surface, var(--app-surface));
+  color: var(--color-text, var(--text-primary));
+  background: var(--color-bg, var(--main-window-surface, var(--app-surface))) !important;
 }
 
 .siderPanel {
   min-width: 0;
   overflow: visible !important;
-  padding-right: 6px;
+  padding-right: 3px;
   container-type: inline-size;
 }
 
@@ -24,28 +25,42 @@ $compact-radius: 6px;
   min-width: 0;
   flex-direction: column;
   overflow: hidden;
-  @include glass.surface(var(--surface-base), 10px, none);
+  color: var(--color-text, var(--text-primary));
+  @include glass.surface(
+    color-mix(in srgb, var(--color-primary, var(--accent)) 8%, var(--color-sider, var(--surface-base))),
+    10px,
+    none
+  );
+  border-color: color-mix(in srgb, var(--color-primary, var(--accent)) 22%, var(--color-border, var(--glass-border))) !important;
 }
 
 .brand {
   display: flex;
-  min-height: 58px;
+  height: 56px;
+  min-height: 56px;
   align-items: center;
   gap: 10px;
-  margin: 0 16px;
-  padding: 0 0 10px;
-  border-bottom: 1px solid var(--glass-border);
+  margin: 0;
+  padding: 0 16px;
+  border-bottom: 1px solid color-mix(in srgb, var(--color-primary, var(--accent)) 20%, var(--color-border, var(--glass-border)));
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--color-primary, var(--accent)) 18%, var(--color-sider, var(--surface-base))),
+    color-mix(in srgb, var(--color-primary, var(--accent)) 8%, var(--color-sider, var(--surface-base)))
+  );
   white-space: nowrap;
 
   :global(.ant-typography) {
     font-size: 15px;
+    color: var(--color-text, var(--text-primary));
+    letter-spacing: 0.01em;
   }
 }
 
 .siderPanelCompact {
   .brand {
     justify-content: center;
-    margin-inline: 8px;
+    padding-inline: 8px;
   }
 
   .nav {
@@ -95,6 +110,7 @@ $compact-radius: 6px;
   :global(.ant-menu-item-selected) {
     color: var(--accent-ink) !important;
     background: var(--accent-soft) !important;
+    font-weight: 600;
   }
 
   :global(.ant-menu-item-selected::after) {
@@ -116,7 +132,7 @@ $compact-radius: 6px;
   flex: 1 1 0% !important;
   min-width: 0;
   overflow: hidden;
-  padding-left: 6px;
+  padding-left: 3px;
 }
 
 .workspace {
@@ -144,7 +160,12 @@ $compact-radius: 6px;
   align-items: center;
   justify-content: space-between;
   padding: 0 14px;
-  @include glass.surface(var(--surface-base), 10px, none);
+  @include glass.surface(
+    color-mix(in srgb, var(--color-primary, var(--accent)) 10%, var(--color-sider, var(--surface-base))),
+    10px,
+    none
+  );
+  border-color: color-mix(in srgb, var(--color-primary, var(--accent)) 22%, var(--color-border, var(--glass-border))) !important;
 }
 
 .pageTitle,
@@ -162,13 +183,13 @@ $compact-radius: 6px;
 }
 
 .pageTitle {
-  color: var(--text-secondary);
+  color: var(--color-primary, var(--accent-ink));
   font-size: 18px;
 
   :global(.ant-typography) {
     margin: 0;
-    color: var(--text-primary);
-    font-size: 20px;
+    color: var(--color-text, var(--text-primary));
+    font-size: 19px;
   }
 }
 

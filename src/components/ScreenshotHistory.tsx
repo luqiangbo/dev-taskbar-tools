@@ -18,12 +18,10 @@ import { captureStartup } from "./captureStartupRuntime";
 import { captureStarting } from "./captureStartup";
 import { listen } from "@tauri-apps/api/event";
 import {
-  Camera,
   Copy,
-  Eraser,
+  Pencil,
   Pin,
   QrCode,
-  RotateCw,
   ScanText,
   Search,
   Star,
@@ -156,9 +154,15 @@ const HistoryCard = memo(function HistoryCard({
       )}
       <div className={styles.historyActions}>
         {entry.hasDraft && (
-          <Button size="small" disabled={loading || anyWorking} onClick={() => onEdit(entry.id)}>
-            继续编辑
-          </Button>
+          <Button
+            type="text"
+            size="small"
+            icon={<Pencil size={14} />}
+            title="继续编辑草稿"
+            aria-label="继续编辑草稿"
+            disabled={loading || anyWorking}
+            onClick={() => onEdit(entry.id)}
+          />
         )}
         <Button
           type="text"
@@ -272,7 +276,7 @@ function ScreenshotHistory() {
   const previewIds = useMemo(() => visibleEntries.map((entry) => entry.id), [visibleEntries]);
 
   const onColumnCountChange = (columns: number | null) => {
-    if (columns === null || !Number.isInteger(columns) || columns < 1 || columns > 10) return;
+    if (columns === null || !Number.isInteger(columns) || columns < 0 || columns > 10) return;
     setView((current) => ({ ...current, columns }));
   };
   const visibleColumnCount = responsiveHistoryColumnCount(view.columns, { sm: isSm, lg: isLg });
@@ -492,7 +496,6 @@ function ScreenshotHistory() {
             </div>
             <Button
               type="primary"
-              icon={<Camera size={14} />}
               loading={startingCapture}
               onClick={() => void startCapture()}
             >
@@ -566,10 +569,13 @@ function ScreenshotHistory() {
                 aria-label="截图展示列数"
                 value={view.columns}
                 onChange={onColumnCountChange}
-                options={Array.from({ length: 10 }, (_, index) => ({
-                  value: index + 1,
-                  label: `${index + 1} 列`,
-                }))}
+                options={[
+                  { value: 0, label: "自动" },
+                  ...Array.from({ length: 10 }, (_, index) => ({
+                    value: index + 1,
+                    label: `${index + 1} 列`,
+                  })),
+                ]}
               />
             </Form.Item>
             <div className={styles.historyToolbarActions}>
@@ -602,7 +608,7 @@ function ScreenshotHistory() {
                 }
               >
                 <Button
-                  icon={<Eraser size={14} />}
+                  danger
                   loading={working?.action === "clear"}
                   disabled={unfavoritedCount === 0 || loading || working !== null}
                 >
@@ -610,7 +616,6 @@ function ScreenshotHistory() {
                 </Button>
               </Popconfirm>
               <Button
-                icon={<RotateCw size={14} />}
                 loading={loading}
                 disabled={working !== null}
                 onClick={() => void refresh()}
@@ -720,8 +725,16 @@ function ScreenshotHistory() {
               <Text type="secondary">{group.entries.length} 张</Text>
             </Typography.Title>
             <div
-              className={styles.historyMasonry}
-              style={{ "--history-columns": visibleColumnCount } as CSSProperties}
+              className={
+                visibleColumnCount === 0
+                  ? `${styles.historyMasonry} ${styles.historyMasonryAuto}`
+                  : styles.historyMasonry
+              }
+              style={
+                visibleColumnCount > 0
+                  ? ({ "--history-columns": visibleColumnCount } as CSSProperties)
+                  : undefined
+              }
             >
               {group.entries.map((entry) => (
                 <HistoryCard
@@ -765,7 +778,6 @@ function ScreenshotHistory() {
               </Button>
               <Button
                 type="primary"
-                icon={<Copy size={14} />}
                 onClick={() => void copyRecognizedText(recognition.text)}
               >
                 复制全部
@@ -817,7 +829,7 @@ function ScreenshotHistory() {
                 readOnly
                 value={item}
                 addonAfter={
-                  <Button type="link" size="small" onClick={() => void copyRecognizedText(item)}>
+                  <Button size="small" onClick={() => void copyRecognizedText(item)}>
                     复制
                   </Button>
                 }

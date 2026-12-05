@@ -25,6 +25,53 @@ const Y_STEPS = 4;
 const PLOT_TOP = 34;
 const PLOT_RIGHT = 14;
 const PLOT_BOTTOM = 26;
+// Multi-channel encoding (color + dash pattern + marker shape) so series never rely on color alone.
+const SERIES_DASHES: ReadonlyArray<string | undefined> = [undefined, "6 4", "2 3", "8 3 2 3"];
+
+function renderSeriesMarker(
+  index: number,
+  cx: number,
+  cy: number,
+  r: number,
+  fill: string,
+  stroke: string,
+) {
+  switch (index % 4) {
+    case 1: // Diamond
+      return (
+        <polygon
+          points={`${cx},${cy - r} ${cx + r},${cy} ${cx},${cy + r} ${cx - r},${cy}`}
+          fill={fill}
+          stroke={stroke}
+          strokeWidth={1.5}
+        />
+      );
+    case 2: // Square
+      return (
+        <rect
+          x={cx - r * 0.85}
+          y={cy - r * 0.85}
+          width={r * 1.7}
+          height={r * 1.7}
+          rx={1}
+          fill={fill}
+          stroke={stroke}
+          strokeWidth={1.5}
+        />
+      );
+    case 3: // Triangle
+      return (
+        <polygon
+          points={`${cx},${cy - r} ${cx + r},${cy + r * 0.85} ${cx - r},${cy + r * 0.85}`}
+          fill={fill}
+          stroke={stroke}
+          strokeWidth={1.5}
+        />
+      );
+    default: // Circle
+      return <circle cx={cx} cy={cy} r={r} fill={fill} stroke={stroke} strokeWidth={1.5} />;
+  }
+}
 
 function MetricTrendChart({
   title,
@@ -228,8 +275,9 @@ function MetricTrendChart({
           zIndex: 2,
         }}
       >
-        {series.map((item) => {
+        {series.map((item, seriesIndex) => {
           const hidden = hiddenKeys.has(item.key);
+          const dash = SERIES_DASHES[seriesIndex % SERIES_DASHES.length];
           return (
             <button
               key={item.key}
@@ -247,17 +295,22 @@ function MetricTrendChart({
                 fontWeight: 500,
                 cursor: "pointer",
                 opacity: hidden ? 0.38 : 1,
+                transition: "opacity var(--motion-fast, 150ms) ease",
               }}
             >
-              <span
-                style={{
-                  width: 12,
-                  height: 4,
-                  borderRadius: 2,
-                  background: item.color,
-                  display: "inline-block",
-                }}
-              />
+              <svg width={20} height={10} viewBox="0 0 20 10" aria-hidden="true">
+                <line
+                  x1={1}
+                  y1={5}
+                  x2={19}
+                  y2={5}
+                  stroke={item.color}
+                  strokeWidth={2}
+                  strokeDasharray={dash}
+                  strokeLinecap="round"
+                />
+                {renderSeriesMarker(seriesIndex, 10, 5, 3, item.color, surfaceBg)}
+              </svg>
               {item.name}
             </button>
           );
@@ -339,51 +392,53 @@ function MetricTrendChart({
             </text>
           ))}
 
-          {/* Series area fills & smooth lines */}
-          {layout.renderedSeries.map((item) => (
-            <g key={item.key}>
-              {item.areaPaths.map(
-                (area, idx) =>
-                  area && (
-                    <path
-                      key={`a-${idx}`}
-                      d={area}
-                      fill={`url(#area-${chartUid}-${item.key})`}
-                    />
-                  ),
-              )}
-              {item.linePaths.map(
-                (line, idx) =>
-                  line && (
-                    <path
-                      key={`l-${idx}`}
-                      d={line}
-                      fill="none"
-                      stroke={item.color}
-                      strokeWidth={2.25}
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  ),
-              )}
-              {item.segments.map(
-                (seg, idx) =>
-                  seg.length === 1 && (
-                    <circle
-                      key={`p-${idx}`}
-                      cx={seg[0].x}
-                      cy={seg[0].y}
-                      r={3}
-                      fill={item.color}
-                      stroke={surfaceBg}
-                      strokeWidth={1.5}
-                    />
-                  ),
-              )}
-            </g>
-          ))}
+          {/* Series area fills & smooth lines (color + dash pattern + marker shape) */}
+          {layout.renderedSeries.map((item) => {
+            const seriesIndex = Math.max(
+              0,
+              series.findIndex((s) => s.key === item.key),
+            );
+            const dash = SERIES_DASHES[seriesIndex % SERIES_DASHES.length];
+            return (
+              <g key={item.key}>
+                {item.areaPaths.map(
+                  (area, idx) =>
+                    area && (
+                      <path
+                        key={`a-${idx}`}
+                        d={area}
+                        fill={`url(#area-${chartUid}-${item.key})`}
+                      />
+                    ),
+                )}
+                {item.linePaths.map(
+                  (line, idx) =>
+                    line && (
+                      <path
+                        key={`l-${idx}`}
+                        d={line}
+                        fill="none"
+                        stroke={item.color}
+                        strokeWidth={2.25}
+                        strokeDasharray={dash}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    ),
+                )}
+                {item.segments.map(
+                  (seg, idx) =>
+                    seg.length === 1 && (
+                      <g key={`p-${idx}`}>
+                        {renderSeriesMarker(seriesIndex, seg[0].x, seg[0].y, 3.5, item.color, surfaceBg)}
+                      </g>
+                    ),
+                )}
+              </g>
+            );
+          })}
 
-          {/* Hover crosshair & active dots */}
+          {/* Hover crosshair & active distinct-shape markers */}
           {hoveredSample && hoverX !== null && (
             <g pointerEvents="none">
               <line
@@ -401,16 +456,14 @@ function MetricTrendChart({
                 if (raw === null || raw === undefined || !Number.isFinite(raw)) return null;
                 const clamped = Math.max(0, Math.min(layout.yMax, raw));
                 const cy = PLOT_TOP + (1 - clamped / Math.max(1e-6, layout.yMax)) * layout.plotHeight;
+                const seriesIndex = Math.max(
+                  0,
+                  series.findIndex((s) => s.key === item.key),
+                );
                 return (
-                  <circle
-                    key={item.key}
-                    cx={hoverX}
-                    cy={cy}
-                    r={4}
-                    fill={item.color}
-                    stroke={surfaceBg}
-                    strokeWidth={2}
-                  />
+                  <g key={item.key}>
+                    {renderSeriesMarker(seriesIndex, hoverX, cy, 4.5, item.color, surfaceBg)}
+                  </g>
                 );
               })}
             </g>
@@ -418,7 +471,7 @@ function MetricTrendChart({
         </svg>
       )}
 
-      {/* Floating glassmorphic tooltip */}
+      {/* Floating themed tooltip (no backdrop-filter) */}
       {hoveredSample && hoverX !== null && visibleSeries.length > 0 && (
         <div
           style={{
@@ -428,12 +481,10 @@ function MetricTrendChart({
             right: tooltipFlipLeft ? Math.max(8, layout.width - hoverX + 12) : undefined,
             minWidth: 136,
             padding: "10px 12px",
-            borderRadius: 10,
+            borderRadius: "var(--radius-card, 10px)",
             border: `1px solid ${lineColor}`,
-            background:
-              resolved === "dark" ? "rgba(18, 22, 30, 0.88)" : "rgba(255, 255, 255, 0.92)",
-            backdropFilter: "blur(12px)",
-            boxShadow: "0 10px 28px rgba(0, 0, 0, 0.22)",
+            background: surfaceBg,
+            boxShadow: "var(--shadow-card, 0 6px 18px rgba(0, 0, 0, 0.22))",
             color: primaryText,
             fontSize: 12,
             pointerEvents: "none",
