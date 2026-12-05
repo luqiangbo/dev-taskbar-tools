@@ -21,6 +21,7 @@
     ],
     "windows": {
       "nsis": {
+        "compression": "lzma",
         "installMode": "currentUser",
         "installerHooks": "./windows/installer-hooks.nsh",
         "languages": ["SimpChinese"]

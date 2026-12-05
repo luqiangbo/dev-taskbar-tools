@@ -19,14 +19,14 @@ import {
   Typography,
 } from "antd";
 import {
-  ArrowRightOutlined,
-  DeleteOutlined,
-  EditOutlined,
-  MoreOutlined,
-  PlusOutlined,
-  ReloadOutlined,
-  SaveOutlined,
-} from "@ant-design/icons";
+  ArrowRight,
+  MoreVertical,
+  Pencil,
+  Plus,
+  RotateCw,
+  Save,
+  Trash2,
+} from "lucide-react";
 import type { KeyCode, KeyMapping, KeyMappingStatus, SupportedKey } from "../types";
 import { MAIN_EVENTS, errorMessage, keyMappingApi } from "../api/commands";
 import styles from "./components.module.scss";
@@ -350,7 +350,7 @@ export default function KeyMapper() {
           aria-label={`${keyLabel(rule.source_key)} 映射为 ${keyLabel(rule.target_key)}`}
         >
           <Tag className={ui.keycap}>{keyLabel(rule.source_key)}</Tag>
-          <ArrowRightOutlined className={ui.arrow} aria-hidden />
+          <ArrowRight size={14} className={ui.arrow} aria-hidden />
           <Tag className={ui.keycap}>{keyLabel(rule.target_key)}</Tag>
         </div>
       ),
@@ -386,7 +386,7 @@ export default function KeyMapper() {
               type="text"
               size="small"
               aria-label={`编辑 ${keyLabel(rule.source_key)} 映射`}
-              icon={<EditOutlined />}
+              icon={<Pencil size={14} />}
               disabled={unavailable || saving}
               onClick={() => {
                 setEditingId(rule.id);
@@ -401,7 +401,7 @@ export default function KeyMapper() {
               danger
               size="small"
               aria-label={`删除 ${keyLabel(rule.source_key)} 映射`}
-              icon={<DeleteOutlined />}
+              icon={<Trash2 size={14} />}
               loading={pendingOperation === `delete:${rule.id}`}
               disabled={unavailable || saving}
               onClick={() =>
@@ -453,7 +453,7 @@ export default function KeyMapper() {
         <Space size={8}>
           <Button
             type="primary"
-            icon={<PlusOutlined />}
+            icon={<Plus size={14} />}
             disabled={unavailable || saving}
             onClick={() => {
               setEditingId(null);
@@ -472,14 +472,14 @@ export default function KeyMapper() {
                 {
                   key: "refresh",
                   label: "刷新状态",
-                  icon: <ReloadOutlined />,
+                  icon: <RotateCw size={14} />,
                   disabled: saving || refreshingStatus,
                 },
                 { type: "divider" },
                 {
                   key: "clear",
                   label: "清空所有规则",
-                  icon: <DeleteOutlined />,
+                  icon: <Trash2 size={14} />,
                   danger: true,
                   disabled: unavailable || saving || mappings.length === 0,
                 },
@@ -496,7 +496,7 @@ export default function KeyMapper() {
             <Button
               type="text"
               aria-label="更多映射操作"
-              icon={<MoreOutlined />}
+              icon={<MoreVertical size={14} />}
               loading={refreshingStatus}
               disabled={saving}
             />
@@ -568,7 +568,7 @@ export default function KeyMapper() {
             {mapStatus?.pending_write ? "草稿已保存，待写入系统注册表。" : "可一次编辑多条规则，再统一写入。"}
           </Text>
           <Button
-            icon={<SaveOutlined />}
+            icon={<Save size={14} />}
             disabled={
               unavailable || saving || !mapStatus?.pending_write || !!statusError
             }
@@ -737,7 +737,7 @@ export default function KeyMapper() {
                 disabled={saving}
               />
             </Form.Item>
-            <ArrowRightOutlined className={ui.formArrow} aria-hidden />
+            <ArrowRight size={14} className={ui.formArrow} aria-hidden />
             <Form.Item
               name="target"
               label="映射为"

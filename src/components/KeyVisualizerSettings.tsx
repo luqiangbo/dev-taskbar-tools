@@ -15,7 +15,7 @@ import {
   Tag,
   Typography,
 } from "antd";
-import { AimOutlined, UndoOutlined } from "@ant-design/icons";
+import { Crosshair, Undo2 } from "lucide-react";
 import { errorMessage, keyVisualizerApi, MAIN_EVENTS } from "../api/commands";
 import type {
   KeyVisualizerConfig,
@@ -490,7 +490,7 @@ export default function KeyVisualizerSettings() {
                 </div>
                 <div className={styles.visualizerFooterActions}>
                   <Button
-                    icon={<AimOutlined />}
+                    icon={<Crosshair size={14} />}
                     disabled={
                       dirty ||
                       saving ||
@@ -504,7 +504,7 @@ export default function KeyVisualizerSettings() {
                     定位鼠标
                   </Button>
                   <Button
-                    icon={<UndoOutlined />}
+                    icon={<Undo2 size={14} />}
                     disabled={!dirty || saving}
                     onClick={() => {
                       invalidateSave();

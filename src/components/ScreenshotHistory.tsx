@@ -13,17 +13,16 @@ import { captureStartup } from "./captureStartupRuntime";
 import { captureStarting } from "./captureStartup";
 import { listen } from "@tauri-apps/api/event";
 import {
-  ClearOutlined,
-  CopyOutlined,
-  CameraOutlined,
-  DeleteOutlined,
-  PushpinOutlined,
-  QrcodeOutlined,
-  ReloadOutlined,
-  StarFilled,
-  StarOutlined,
-} from "@ant-design/icons";
-import { ScanText } from "lucide-react";
+  Camera,
+  Copy,
+  Eraser,
+  Pin,
+  QrCode,
+  RotateCw,
+  ScanText,
+  Star,
+  Trash2,
+} from "lucide-react";
 import {
   App as AntApp,
   ConfigProvider,
@@ -146,7 +145,7 @@ const HistoryCard = memo(function HistoryCard({
         <Button
           type="text"
           size="small"
-          icon={<CopyOutlined />}
+          icon={<Copy size={14} />}
           title="复制"
           aria-label="复制截图历史"
           loading={workingAction === "copy"}
@@ -156,7 +155,7 @@ const HistoryCard = memo(function HistoryCard({
         <Button
           type="text"
           size="small"
-          icon={<PushpinOutlined />}
+          icon={<Pin size={14} />}
           title="贴图"
           aria-label="贴出截图历史"
           loading={workingAction === "pin"}
@@ -175,7 +174,7 @@ const HistoryCard = memo(function HistoryCard({
         <Button
           type="text"
           size="small"
-          icon={<QrcodeOutlined />}
+          icon={<QrCode size={14} />}
           title="识别二维码"
           aria-label="识别截图二维码"
           disabled={loading || anyWorking}
@@ -184,7 +183,7 @@ const HistoryCard = memo(function HistoryCard({
         <Button
           type="text"
           size="small"
-          icon={entry.favorite ? <StarFilled /> : <StarOutlined />}
+          icon={entry.favorite ? <Star size={14} fill="currentColor" /> : <Star size={14} />}
           className={entry.favorite ? styles.favoriteButton : undefined}
           title={entry.favorite ? "取消收藏" : "收藏"}
           aria-label={entry.favorite ? "取消收藏截图历史" : "收藏截图历史"}
@@ -205,7 +204,7 @@ const HistoryCard = memo(function HistoryCard({
             type="text"
             size="small"
             danger
-            icon={<DeleteOutlined />}
+            icon={<Trash2 size={14} />}
             title="删除"
             aria-label="删除截图历史"
             loading={workingAction === "delete"}
@@ -471,7 +470,7 @@ function ScreenshotHistory() {
             </div>
             <Button
               type="primary"
-              icon={<CameraOutlined />}
+              icon={<Camera size={14} />}
               loading={startingCapture}
               onClick={() => void startCapture()}
             >
@@ -561,7 +560,7 @@ function ScreenshotHistory() {
                 }
               >
                 <Button
-                  icon={<ClearOutlined />}
+                  icon={<Eraser size={14} />}
                   loading={working?.action === "clear"}
                   disabled={unfavoritedCount === 0 || loading || working !== null}
                 >
@@ -569,7 +568,7 @@ function ScreenshotHistory() {
                 </Button>
               </Popconfirm>
               <Button
-                icon={<ReloadOutlined />}
+                icon={<RotateCw size={14} />}
                 loading={loading}
                 disabled={working !== null}
                 onClick={() => void refresh()}
@@ -682,7 +681,7 @@ function ScreenshotHistory() {
               </Button>
               <Button
                 type="primary"
-                icon={<CopyOutlined />}
+                icon={<Copy size={14} />}
                 onClick={() => void copyRecognizedText(recognition.text)}
               >
                 复制全部

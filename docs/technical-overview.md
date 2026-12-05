@@ -8,7 +8,7 @@
 | --- | --- |
 | 桌面容器 | Tauri 2 / Rust |
 | 前端 | Rsbuild / React 19 / TypeScript / Ant Design |
-| 图表 | Apache ECharts 6，按需引入并使用 SVG Renderer |
+| 图表 | 自研轻量 React SVG 折线图（单调三次样条与面积渐变） |
 | 系统 API | `windows` crate、`sysinfo`、Windows Raw Input |
 | 截图 | DXGI / 原生 GDI、`arboard`、全局快捷键 |
 | 识别 | ONNX PP-OCRv6 small、quircs |

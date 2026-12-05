@@ -1,53 +1,41 @@
-!include "FileFunc.nsh"
+!macro DOCKMAPPER_DEPLOY_CRT_DLL DLL_NAME
+  ${If} ${FileExists} "$INSTDIR\resources\runtime\${DLL_NAME}"
+    Delete "$INSTDIR\${DLL_NAME}"
+    Rename "$INSTDIR\resources\runtime\${DLL_NAME}" "$INSTDIR\${DLL_NAME}"
+  ${EndIf}
+!macroend
+
+!macro DOCKMAPPER_REMOVE_CRT_DLL DLL_NAME
+  Delete "$INSTDIR\${DLL_NAME}"
+!macroend
 
 !macro NSIS_HOOK_POSTINSTALL
-  StrCpy $R0 0
-  StrCpy $R1 0
-  StrCpy $R2 0
-  StrCpy $R3 0
-  SetRegView 64
-  ReadRegDWord $R0 HKLM "SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64" "Installed"
-  ReadRegDWord $R1 HKLM "SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64" "Major"
-  ReadRegDWord $R2 HKLM "SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64" "Minor"
-  ReadRegDWord $R3 HKLM "SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64" "Bld"
-  SetRegView 32
+  ; Deploy App-local MSVC x64 CRT DLLs beside dock-mapper.exe so the app starts
+  ; without bundling the 24.5 MB vc_redist.x64.exe installer.
+  !insertmacro DOCKMAPPER_DEPLOY_CRT_DLL "vcruntime140.dll"
+  !insertmacro DOCKMAPPER_DEPLOY_CRT_DLL "vcruntime140_1.dll"
+  !insertmacro DOCKMAPPER_DEPLOY_CRT_DLL "vcruntime140_threads.dll"
+  !insertmacro DOCKMAPPER_DEPLOY_CRT_DLL "msvcp140.dll"
+  !insertmacro DOCKMAPPER_DEPLOY_CRT_DLL "msvcp140_1.dll"
+  !insertmacro DOCKMAPPER_DEPLOY_CRT_DLL "msvcp140_2.dll"
+  !insertmacro DOCKMAPPER_DEPLOY_CRT_DLL "msvcp140_atomic_wait.dll"
+  !insertmacro DOCKMAPPER_DEPLOY_CRT_DLL "msvcp140_codecvt_ids.dll"
+  !insertmacro DOCKMAPPER_DEPLOY_CRT_DLL "concrt140.dll"
 
-  ${If} $R0 == 1
-    ${If} $R1 > 14
-      Goto dockmapper_vcredist_ready
-    ${ElseIf} $R1 == 14
-      ${If} $R2 > 51
-        Goto dockmapper_vcredist_ready
-      ${ElseIf} $R2 == 51
-        ${If} $R3 >= 36247
-          Goto dockmapper_vcredist_ready
-        ${EndIf}
-      ${EndIf}
-    ${EndIf}
-  ${EndIf}
-
-  ${IfNot} ${FileExists} "$INSTDIR\resources\runtime\vc_redist.x64.exe"
-    MessageBox MB_ICONSTOP "DockMapper 缺少 Microsoft Visual C++ 运行库安装文件，安装无法继续。"
-    Abort
-  ${EndIf}
-
-  DetailPrint "Installing Microsoft Visual C++ x64 runtime"
-  ExecWait '"$INSTDIR\resources\runtime\vc_redist.x64.exe" /install /quiet /norestart' $R0
-  ${If} $R0 == 0
-    DetailPrint "Microsoft Visual C++ x64 runtime installed successfully"
-  ${ElseIf} $R0 == 3010
-    DetailPrint "Microsoft Visual C++ x64 runtime installed; restart required"
-  ${Else}
-    MessageBox MB_ICONSTOP "Microsoft Visual C++ 运行库安装失败（退出码：$R0），DockMapper 可能无法启动。"
-    Abort
-  ${EndIf}
-  Goto dockmapper_vcredist_cleanup
-
-dockmapper_vcredist_ready:
-  DetailPrint "Microsoft Visual C++ x64 runtime 14.51.36247 or newer is already installed"
-dockmapper_vcredist_cleanup:
   Delete "$INSTDIR\resources\runtime\vc_redist.x64.exe"
   Delete "$INSTDIR\resources\runtime\README.txt"
   RMDir "$INSTDIR\resources\runtime"
   ; User data is preserved across installs and updates. Reset is an explicit app action.
+!macroend
+
+!macro NSIS_HOOK_PREUNINSTALL
+  !insertmacro DOCKMAPPER_REMOVE_CRT_DLL "vcruntime140.dll"
+  !insertmacro DOCKMAPPER_REMOVE_CRT_DLL "vcruntime140_1.dll"
+  !insertmacro DOCKMAPPER_REMOVE_CRT_DLL "vcruntime140_threads.dll"
+  !insertmacro DOCKMAPPER_REMOVE_CRT_DLL "msvcp140.dll"
+  !insertmacro DOCKMAPPER_REMOVE_CRT_DLL "msvcp140_1.dll"
+  !insertmacro DOCKMAPPER_REMOVE_CRT_DLL "msvcp140_2.dll"
+  !insertmacro DOCKMAPPER_REMOVE_CRT_DLL "msvcp140_atomic_wait.dll"
+  !insertmacro DOCKMAPPER_REMOVE_CRT_DLL "msvcp140_codecvt_ids.dll"
+  !insertmacro DOCKMAPPER_REMOVE_CRT_DLL "concrt140.dll"
 !macroend

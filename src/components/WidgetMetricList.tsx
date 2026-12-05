@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { Button, Select, Switch, Tooltip } from "antd";
-import { HolderOutlined, ArrowUpOutlined, ArrowDownOutlined } from "@ant-design/icons";
+import { ArrowDown, ArrowUp, GripVertical } from "lucide-react";
 import type { WidgetMetricConfig, WidgetMetricKind } from "../types";
 import {
   canDisableMetric,
@@ -146,7 +146,7 @@ export function WidgetMetricList({
         >
           <Button
             type="text"
-            icon={<HolderOutlined />}
+            icon={<GripVertical size={14} />}
             className={styles.metricDragHandle}
             aria-label={`拖动${labels[metric.kind]}排序`}
             onPointerDown={(event) => start(event, metric.kind)}
@@ -258,7 +258,7 @@ export function WidgetMetricList({
           <div className={styles.metricMoveActions}>
             <Button
               aria-label={`${labels[metric.kind]}上移`}
-              icon={<ArrowUpOutlined />}
+              icon={<ArrowUp size={14} />}
               disabled={index === 0}
               onClick={() =>
                 commit(reorderVisibleMetrics(metrics, kinds, metric.kind, index - 1), metric.kind)
@@ -266,7 +266,7 @@ export function WidgetMetricList({
             />
             <Button
               aria-label={`${labels[metric.kind]}下移`}
-              icon={<ArrowDownOutlined />}
+              icon={<ArrowDown size={14} />}
               disabled={index === visible.length - 1}
               onClick={() =>
                 commit(reorderVisibleMetrics(metrics, kinds, metric.kind, index + 1), metric.kind)

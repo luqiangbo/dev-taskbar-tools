@@ -25,6 +25,23 @@
 - OCR 模型相关测试必须标记 `#[ignore]`；不得在常规验证中初始化模型。
 - 修改类型化 IPC 时同步更新绑定或薄封装；原始二进制 IPC 不纳入 JSON 绑定。
 
+## OCR 模型更新与 INT8 量化流程
+
+内置离线 OCR 模型位于 `src-tauri/resources/ocr/`，仓库中保存的是动态 INT8（`QUInt8` + `per_channel=True`）量化产物（约 8 MB，较原始 FP32 缩减 ~73%）。后续升级上游 PaddleOCR / RapidOCR ONNX 模型时，按以下步骤转换并更新记录：
+
+1. 将新下载的上游 FP32 ONNX 模型（如 `PP-OCRv6_small_det.onnx`、`PP-OCRv6_small_rec.onnx`）与对应字典文件放入 `src-tauri/resources/ocr/`（若文件名变更，同步更新 `src-tauri/src/ocr.rs`）。
+2. 先试跑量化与相似度校验（使用 `uv` 隔离环境，不污染全局 Python）：
+   ```powershell
+   uv run --with onnx --with onnxruntime python scripts/quantize-ocr-models.py --dry-run
+   ```
+   核对输出体积缩减与 `cosine`（建议 ≥ 0.90）、`mean_abs` 无异常；如模型文件名变化，追加 `--models <det.onnx> <rec.onnx>`。
+3. 校验通过后就地转换（可选 `--backup-dir <目录>` 备份原 FP32 模型）：
+   ```powershell
+   uv run --with onnx --with onnxruntime python scripts/quantize-ocr-models.py
+   ```
+4. 使用 `Get-FileHash -Algorithm SHA256` 更新 `src-tauri/resources/ocr/NOTICE.md` 中的上游来源、量化说明与最终产物 SHA-256。
+5. 需要实测端到端识别质量时，手动在桌面端运行截图 OCR 回归或显式执行 `#[ignore]` OCR 模型测试（常规交付验证仍保持 `--skip model`）。
+
 ## 测试与交付证据
 
 ### 验证范围与命令

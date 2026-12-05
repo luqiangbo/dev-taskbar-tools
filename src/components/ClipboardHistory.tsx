@@ -22,18 +22,17 @@ import {
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import {
-  AppstoreOutlined,
-  CodeOutlined,
-  CopyOutlined,
-  DeleteOutlined,
-  FileImageOutlined,
-  FileTextOutlined,
-  SettingOutlined,
-  StarFilled,
-  StarOutlined,
-  TableOutlined,
-} from "@ant-design/icons";
-import { ScanText } from "lucide-react";
+  Code,
+  Copy,
+  FileImage,
+  FileText,
+  LayoutGrid,
+  ScanText,
+  Settings,
+  Star,
+  Table2,
+  Trash2,
+} from "lucide-react";
 import type { ClipboardConfig, ClipboardItem } from "../types";
 import { clipboardApi, errorMessage, MAIN_EVENTS } from "../api/commands";
 import { usePageActive } from "./PageActivity";
@@ -66,14 +65,14 @@ const FILTER_OPTIONS: { value: FilterKey; label: string }[] = [
 function kindTag(item: ClipboardItem) {
   if (item.kind === "code") {
     return (
-      <Tag color="geekblue" icon={<CodeOutlined />}>
+      <Tag color="geekblue" icon={<Code size={14} />}>
         {item.language ?? "代码"}
       </Tag>
     );
   }
   if (item.kind === "image") {
     return (
-      <Tag color="purple" icon={<FileImageOutlined />}>
+      <Tag color="purple" icon={<FileImage size={14} />}>
         图片{item.width && item.height ? ` ${item.width}×${item.height}` : ""}
       </Tag>
     );
@@ -86,7 +85,7 @@ function kindTag(item: ClipboardItem) {
     );
   }
   return (
-    <Tag icon={<FileTextOutlined />}>
+    <Tag icon={<FileText size={14} />}>
       文本
     </Tag>
   );
@@ -303,7 +302,7 @@ export default function ClipboardHistory() {
             <Button
               size="small"
               type="text"
-              icon={<CopyOutlined />}
+              icon={<Copy size={14} />}
               aria-label="复制该记录"
               onClick={() => void handleCopy(item.id)}
             />
@@ -315,9 +314,9 @@ export default function ClipboardHistory() {
               aria-label={item.favorite ? "取消收藏" : "收藏"}
               icon={
                 item.favorite ? (
-                  <StarFilled style={{ color: "#faad14" }} />
+                  <Star size={14} fill="#faad14" color="#faad14" />
                 ) : (
-                  <StarOutlined />
+                  <Star size={14} />
                 )
               }
               onClick={() => void handleToggleFavorite(item.id)}
@@ -329,7 +328,7 @@ export default function ClipboardHistory() {
               type="text"
               danger
               aria-label="删除该记录"
-              icon={<DeleteOutlined />}
+              icon={<Trash2 size={14} />}
               onClick={() => void handleDelete(item.id)}
             />
           </Tooltip>
@@ -364,8 +363,8 @@ export default function ClipboardHistory() {
                 aria-label="切换剪贴板视图"
                 value={viewMode}
                 options={[
-                  { value: "masonry", label: "瀑布流", icon: <AppstoreOutlined /> },
-                  { value: "table", label: "表格", icon: <TableOutlined /> },
+                  { value: "masonry", label: "瀑布流", icon: <LayoutGrid size={14} /> },
+                  { value: "table", label: "表格", icon: <Table2 size={14} /> },
                 ]}
                 onChange={(value) => handleViewModeChange(value as ViewMode)}
               />
@@ -376,13 +375,13 @@ export default function ClipboardHistory() {
                 cancelText="取消"
                 onConfirm={() => void handleClear()}
               >
-                <Button size="small" danger icon={<DeleteOutlined />}>
+                <Button size="small" danger icon={<Trash2 size={14} />}>
                   清空未收藏
                 </Button>
               </Popconfirm>
               <Button
                 size="small"
-                icon={<SettingOutlined />}
+                icon={<Settings size={14} />}
                 onClick={() => setSettingsOpen(true)}
               >
                 设置
@@ -447,7 +446,7 @@ export default function ClipboardHistory() {
                           <Button
                             size="small"
                             type="text"
-                            icon={<CopyOutlined />}
+                            icon={<Copy size={14} />}
                             aria-label="复制该记录"
                             onClick={() => void handleCopy(item.id)}
                           />
@@ -459,9 +458,9 @@ export default function ClipboardHistory() {
                             aria-label={item.favorite ? "取消收藏" : "收藏"}
                             icon={
                               item.favorite ? (
-                                <StarFilled style={{ color: "#faad14" }} />
+                                <Star size={14} fill="#faad14" color="#faad14" />
                               ) : (
-                                <StarOutlined />
+                                <Star size={14} />
                               )
                             }
                             onClick={() => void handleToggleFavorite(item.id)}
@@ -473,7 +472,7 @@ export default function ClipboardHistory() {
                             type="text"
                             danger
                             aria-label="删除该记录"
-                            icon={<DeleteOutlined />}
+                            icon={<Trash2 size={14} />}
                             onClick={() => void handleDelete(item.id)}
                           />
                         </Tooltip>

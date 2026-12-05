@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Button, Select, Tooltip } from "antd";
-import { MinusOutlined, PlusOutlined } from "@ant-design/icons";
+import { Minus, Plus } from "lucide-react";
 import {
   parseShortcut,
   serializeShortcut,
@@ -81,7 +81,7 @@ export default function ShortcutSelect({
           <Tooltip title="增加第二个修饰键">
             <Button
               aria-label="增加第二个修饰键"
-              icon={<PlusOutlined />}
+              icon={<Plus size={14} />}
               disabled={disabled}
               onClick={() => update([...modifiers, modifiers[0] === "Shift" ? "Alt" : "Shift"])}
             />
@@ -90,7 +90,7 @@ export default function ShortcutSelect({
           <Tooltip title="移除第二个修饰键">
             <Button
               aria-label="移除第二个修饰键"
-              icon={<MinusOutlined />}
+              icon={<Minus size={14} />}
               disabled={disabled}
               onClick={() => update([modifiers[0]])}
             />

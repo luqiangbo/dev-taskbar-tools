@@ -12,7 +12,7 @@ import {
   Tag,
   Typography,
 } from "antd";
-import { CloseOutlined, EyeInvisibleOutlined, EyeOutlined, PlusOutlined } from "@ant-design/icons";
+import { Eye, EyeOff, Plus, X } from "lucide-react";
 import type { PinGroup } from "../types";
 import { errorMessage, MAIN_EVENTS, pinGroupApi } from "../api/commands";
 import { usePageActive } from "./PageActivity";
@@ -88,7 +88,7 @@ export default function PinGroupsCard() {
           />
           <Button
             type="primary"
-            icon={<PlusOutlined />}
+            icon={<Plus size={14} />}
             loading={busy}
             disabled={!name.trim()}
             onClick={() => void createGroup()}
@@ -122,7 +122,7 @@ export default function PinGroupsCard() {
                   <Button
                     size="small"
                     type="text"
-                    icon={<EyeOutlined />}
+                    icon={<Eye size={14} />}
                     onClick={() =>
                       void pinGroupApi
                         .setVisibility(group.id, true)
@@ -139,7 +139,7 @@ export default function PinGroupsCard() {
                   <Button
                     size="small"
                     type="text"
-                    icon={<EyeInvisibleOutlined />}
+                    icon={<EyeOff size={14} />}
                     onClick={() =>
                       void pinGroupApi
                         .setVisibility(group.id, false)
@@ -156,7 +156,7 @@ export default function PinGroupsCard() {
                   <Button
                     size="small"
                     type="text"
-                    icon={<CloseOutlined />}
+                    icon={<X size={14} />}
                     onClick={() =>
                       void pinGroupApi
                         .closeGroup(group.id)

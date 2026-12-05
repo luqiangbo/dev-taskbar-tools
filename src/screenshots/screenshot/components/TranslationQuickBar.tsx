@@ -1,4 +1,4 @@
-import { CopyOutlined } from "@ant-design/icons";
+import { Copy } from "lucide-react";
 import { Button, Divider, Segmented } from "antd";
 import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import type { TargetLanguage } from "../../../api/translation";
@@ -79,7 +79,7 @@ export function TranslationQuickBar({
       <Button
         size="small"
         type="text"
-        icon={<CopyOutlined />}
+        icon={<Copy size={14} />}
         disabled={running || !canCopyAll}
         onClick={onCopyAll}
         title="复制全部译文 (Ctrl+Shift+C)"

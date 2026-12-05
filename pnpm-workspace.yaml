@@ -1,7 +1,7 @@
 allowBuilds:
   "@parcel/watcher": false
 overrides:
-  "@tauri-apps/api": 2.12.5
+  "@tauri-apps/api": 2.13.0
   # Excalidraw 0.18.1 pins tabs 1.0.2, whose peer range predates React 19.
   "@excalidraw/excalidraw>@radix-ui/react-tabs": 1.2.1
 minimumReleaseAgeExclude:

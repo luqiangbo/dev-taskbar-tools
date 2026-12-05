@@ -1,7 +1,7 @@
 import { useSyncExternalStore, type ReactNode } from "react";
 import { Alert, Button, Progress, Space, Spin, Typography } from "antd";
 import { usePageModal } from "./PageActivity";
-import { ReloadOutlined } from "@ant-design/icons";
+import { RotateCw } from "lucide-react";
 import { updateController } from "./updateRuntime";
 import { updateBusy, updatePercent } from "./updateController";
 import styles from "./components.module.scss";
@@ -25,7 +25,7 @@ export default function SoftwareUpdate({ children }: { children?: ReactNode }) {
       <div className={styles.updateToolbar}>
         {children}
         <Button
-          icon={<ReloadOutlined />}
+          icon={<RotateCw size={14} />}
           loading={state.phase === "checking"}
           disabled={updateBusy(state)}
           onClick={() => void updateController.check()}

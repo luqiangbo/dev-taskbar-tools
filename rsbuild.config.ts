@@ -98,6 +98,7 @@ export default defineConfig(({ command }) => ({
       {
         from: "./node_modules/@excalidraw/excalidraw/dist/prod/fonts",
         to: "excalidraw/fonts",
+        globOptions: { ignore: ["**/Xiaolai/**"] },
         noErrorOnMissing: false,
       },
     ],

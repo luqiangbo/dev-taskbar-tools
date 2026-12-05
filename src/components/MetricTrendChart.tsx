@@ -1,38 +1,19 @@
-import { memo, useEffect, useRef } from "react";
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { usePageActive } from "./PageActivity";
-import * as echarts from "echarts/core";
-import { LineChart, type LineSeriesOption } from "echarts/charts";
-import {
-  AriaComponent,
-  GridComponent,
-  LegendComponent,
-  TooltipComponent,
-  type GridComponentOption,
-  type LegendComponentOption,
-  type TooltipComponentOption,
-} from "echarts/components";
-import { SVGRenderer } from "echarts/renderers";
-import type { ComposeOption, EChartsType } from "echarts/core";
 import { useTheme } from "../ThemeContext";
 import { resolveThemePalette } from "../themePalette";
 import { formatSpeed } from "../utils/format";
 import type { DashboardSample } from "./dashboardTelemetry";
+import {
+  buildSeriesSegments,
+  buildSmoothAreaPath,
+  buildSmoothLinePath,
+  computeYAxisMax,
+  findNearestSampleIndex,
+  formatChartTime,
+  type SampleKey,
+} from "./metricTrendGeometry";
 import styles from "./components.module.scss";
-import { createSettledRenderQueue, windowResizeActivity } from "../windowResizeActivity";
-
-echarts.use([
-  LineChart,
-  AriaComponent,
-  GridComponent,
-  LegendComponent,
-  TooltipComponent,
-  SVGRenderer,
-]);
-
-type ChartOption = ComposeOption<
-  LineSeriesOption | GridComponentOption | LegendComponentOption | TooltipComponentOption
->;
-type SampleKey = "upload" | "download" | "cpu" | "memory";
 
 interface SeriesDefinition {
   key: SampleKey;
@@ -40,27 +21,10 @@ interface SeriesDefinition {
   color: string;
 }
 
-function formatTooltipTime(timestamp: number): string {
-  const date = new Date(timestamp);
-  const hh = String(date.getHours()).padStart(2, "0");
-  const mm = String(date.getMinutes()).padStart(2, "0");
-  const ss = String(date.getSeconds()).padStart(2, "0");
-  return `${hh}:${mm}:${ss}`;
-}
-
-function escapeHtml(text: string): string {
-  return text.replace(/[&<>"']/g, (ch) =>
-    ch === "&"
-      ? "&amp;"
-      : ch === "<"
-        ? "&lt;"
-        : ch === ">"
-          ? "&gt;"
-          : ch === '"'
-            ? "&quot;"
-            : "&#39;",
-  );
-}
+const Y_STEPS = 4;
+const PLOT_TOP = 34;
+const PLOT_RIGHT = 14;
+const PLOT_BOTTOM = 26;
 
 function MetricTrendChart({
   title,
@@ -75,228 +39,473 @@ function MetricTrendChart({
 }) {
   const active = usePageActive();
   const containerRef = useRef<HTMLDivElement>(null);
-  const chartRef = useRef<EChartsType | null>(null);
   const { preset, resolved } = useTheme();
+  const chartUid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
 
-  const latest = useRef({ title, samples, series, percent, preset, resolved });
-  latest.current = { title, samples, series, percent, preset, resolved };
-  const renderQueue = useRef<ReturnType<typeof createSettledRenderQueue> | null>(null);
+  const [size, setSize] = useState({ width: 0, height: 230 });
+  const [hoverIndex, setHoverIndex] = useState<number | null>(null);
+  const [hiddenKeys, setHiddenKeys] = useState<ReadonlySet<SampleKey>>(() => new Set());
 
   useEffect(() => {
     if (!active) return;
     const container = containerRef.current;
     if (!container) return;
-    const chart = echarts.init(container, undefined, { renderer: "svg" });
-    chartRef.current = chart;
-    let previousWidth = container.clientWidth;
-    let previousHeight = container.clientHeight;
-    let appliedConfigKey = "";
-    const queue = createSettledRenderQueue(windowResizeActivity, () => {
-      const width = container.clientWidth;
-      const height = container.clientHeight;
-      if (!width || !height) return;
-      const { title, samples, series, percent, preset, resolved } = latest.current;
-      const configKey = `${preset}|${resolved}|${title}|${percent}|${series
-        .map((item) => `${item.key}:${item.name}:${item.color}`)
-        .join(",")}`;
-      if (configKey !== appliedConfigKey) {
-        appliedConfigKey = configKey;
-        const palette = resolveThemePalette(preset, resolved);
-        const textColor = palette["text-secondary"];
-        const primaryText = palette["text-primary"];
-        const lineColor = palette["glass-border"];
-        const surfaceBg = palette["surface-base"];
-        const option: ChartOption = {
-          animation: false,
-          aria: { enabled: true, description: `${title}动态折线图` },
-          color: series.map((item) => item.color),
-          grid: { left: 10, right: 14, top: 40, bottom: 10, containLabel: true },
-          legend: {
-            top: 2,
-            right: 4,
-            icon: "roundRect",
-            itemWidth: 12,
-            itemHeight: 4,
-            itemGap: 16,
-            textStyle: { color: textColor, fontSize: 12, fontWeight: 500 },
-          },
-          tooltip: {
-            trigger: "axis",
-            confine: true,
-            backgroundColor: resolved === "dark" ? "rgba(18, 22, 30, 0.88)" : "rgba(255, 255, 255, 0.92)",
-            borderColor: lineColor,
-            borderWidth: 1,
-            padding: [10, 12],
-            extraCssText:
-              "backdrop-filter: blur(12px); border-radius: 10px; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);",
-            textStyle: { color: primaryText, fontSize: 12 },
-            axisPointer: {
-              type: "line",
-              lineStyle: {
-                color: series[0]?.color ?? lineColor,
-                type: "dashed",
-                width: 1.25,
-                opacity: 0.65,
-              },
-            },
-            formatter: (rawParams) => {
-              const list = Array.isArray(rawParams) ? rawParams : [rawParams];
-              const seen = new Map<
-                string,
-                { name: string; color: string; value: number | null; timestamp: number }
-              >();
-              for (const entry of list) {
-                const name = entry.seriesName ?? "";
-                if (!name) continue;
-                const pair = Array.isArray(entry.value) ? entry.value : null;
-                const timestamp = Number(
-                  pair ? pair[0] : (entry as { axisValue?: unknown }).axisValue,
-                );
-                const numeric = pair ? pair[1] : entry.value;
-                const val =
-                  numeric === null || numeric === undefined || !Number.isFinite(Number(numeric))
-                    ? null
-                    : Number(numeric);
-                seen.set(name, {
-                  name,
-                  color: typeof entry.color === "string" ? entry.color : textColor,
-                  value: val,
-                  timestamp,
-                });
-              }
-              if (seen.size === 0) return "";
-              const first = [...seen.values()][0];
-              const timeLabel = Number.isFinite(first.timestamp)
-                ? formatTooltipTime(first.timestamp)
-                : "";
-              const rows = [...seen.values()]
-                .map((row) => {
-                  const formatted =
-                    row.value === null
-                      ? "—"
-                      : percent
-                        ? `${row.value.toFixed(1)}%`
-                        : formatSpeed(row.value);
-                  return `<div style="display:flex;align-items:center;justify-content:space-between;gap:18px;margin-top:5px;">
-                    <span style="display:inline-flex;align-items:center;gap:7px;color:${textColor};">
-                      <span style="width:8px;height:8px;border-radius:999px;background:${row.color};box-shadow:0 0 8px ${row.color};display:inline-block;"></span>
-                      ${escapeHtml(row.name)}
-                    </span>
-                    <strong style="color:${primaryText};font-variant-numeric:tabular-nums;font-weight:600;">${escapeHtml(formatted)}</strong>
-                  </div>`;
-                })
-                .join("");
-              return `<div style="min-width:136px;">
-                <div style="font-size:11px;color:${textColor};padding-bottom:5px;border-bottom:1px solid ${lineColor};font-variant-numeric:tabular-nums;">${escapeHtml(timeLabel)}</div>
-                ${rows}
-              </div>`;
-            },
-          },
-          xAxis: {
-            type: "time",
-            boundaryGap: [0, 0],
-            axisLabel: { color: textColor, fontSize: 11, hideOverlap: true, margin: 10 },
-            axisLine: { lineStyle: { color: lineColor, opacity: 0.7 } },
-            axisTick: { show: false },
-            splitLine: { show: false },
-          },
-          yAxis: {
-            type: "value",
-            min: 0,
-            max: percent ? 100 : undefined,
-            splitNumber: 4,
-            axisLabel: {
-              color: textColor,
-              fontSize: 11,
-              margin: 10,
-              formatter: (value: number) => (percent ? `${value}%` : formatSpeed(value)),
-            },
-            splitLine: {
-              lineStyle: {
-                color: lineColor,
-                type: "dashed",
-                opacity: resolved === "dark" ? 0.4 : 0.65,
-              },
-            },
-          },
-          series: series.map((item) => ({
-            name: item.name,
-            data: samples.map((sample) => [sample.timestamp, sample[item.key]]),
-            type: "line",
-            showSymbol: false,
-            symbol: "circle",
-            symbolSize: 7,
-            connectNulls: false,
-            smooth: 0.38,
-            itemStyle: {
-              color: item.color,
-              borderColor: surfaceBg,
-              borderWidth: 2,
-              shadowBlur: 10,
-              shadowColor: item.color,
-            },
-            lineStyle: {
-              width: 2.5,
-              cap: "round",
-              join: "round",
-              shadowBlur: resolved === "dark" ? 12 : 6,
-              shadowColor: item.color,
-              shadowOffsetY: 3,
-            },
-            areaStyle: {
-              color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                { offset: 0, color: item.color },
-                { offset: 0.65, color: item.color },
-                { offset: 1, color: "rgba(0, 0, 0, 0)" },
-              ]),
-              opacity: resolved === "dark" ? 0.28 : 0.18,
-            },
-            emphasis: {
-              focus: "series",
-              scale: true,
-            },
-          })),
-        };
-        // Let resize consume the pending option so final geometry and data paint together.
-        chart.setOption(option, { notMerge: true, lazyUpdate: true });
-      } else {
-        chart.setOption(
-          {
-            series: series.map((item) => ({
-              name: item.name,
-              data: samples.map((sample) => [sample.timestamp, sample[item.key]]),
-            })),
-          },
-          { lazyUpdate: true },
-        );
-      }
-      if (width !== previousWidth || height !== previousHeight) {
-        previousWidth = width;
-        previousHeight = height;
-        chart.resize({ width, height, animation: { duration: 0 } });
-      }
-    });
-    renderQueue.current = queue;
-    const observer = new ResizeObserver(() => {
-      if (container.clientWidth === previousWidth && container.clientHeight === previousHeight)
-        return;
-      queue.request();
-    });
-    observer.observe(container);
-    queue.request();
-    return () => {
-      observer.disconnect();
-      queue.dispose();
-      renderQueue.current = null;
-      chartRef.current = null;
-      chart.dispose();
+    const sync = () => {
+      const nextWidth = Math.round(container.clientWidth);
+      const nextHeight = Math.round(container.clientHeight) || 230;
+      setSize((prev) =>
+        prev.width === nextWidth && prev.height === nextHeight
+          ? prev
+          : { width: nextWidth, height: nextHeight },
+      );
     };
+    sync();
+    const observer = new ResizeObserver(sync);
+    observer.observe(container);
+    return () => observer.disconnect();
   }, [active]);
 
-  useEffect(() => {
-    renderQueue.current?.request();
-  }, [samples, series, percent, preset, resolved, title, active]);
+  const palette = useMemo(() => resolveThemePalette(preset, resolved), [preset, resolved]);
+  const textColor = palette["text-secondary"];
+  const primaryText = palette["text-primary"];
+  const lineColor = palette["glass-border"];
+  const surfaceBg = palette["surface-base"];
 
-  return <div ref={containerRef} className={styles.trendChart} role="img" aria-label={title} />;
+  const visibleSeries = useMemo(
+    () => series.filter((item) => !hiddenKeys.has(item.key)),
+    [series, hiddenKeys],
+  );
+
+  const toggleSeries = useCallback((key: SampleKey) => {
+    setHiddenKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }, []);
+
+  const layout = useMemo(() => {
+    const width = Math.max(240, size.width);
+    const height = Math.max(140, size.height);
+    const plotLeft = percent ? 44 : 68;
+    const plotWidth = Math.max(40, width - plotLeft - PLOT_RIGHT);
+    const plotHeight = Math.max(40, height - PLOT_TOP - PLOT_BOTTOM);
+    const baselineY = PLOT_TOP + plotHeight;
+
+    let maxVal = 0;
+    if (!percent) {
+      for (const sample of samples) {
+        for (const item of visibleSeries) {
+          const v = sample[item.key];
+          if (v !== null && v !== undefined && Number.isFinite(v) && v > maxVal) {
+            maxVal = v;
+          }
+        }
+      }
+    }
+    const yMax = computeYAxisMax(maxVal, percent, Y_STEPS);
+    const minTs = samples[0]?.timestamp ?? 0;
+    const maxTs = samples[samples.length - 1]?.timestamp ?? minTs + 1;
+    const showSeconds = maxTs - minTs < 30 * 60 * 1000;
+
+    const yTicks = Array.from({ length: Y_STEPS + 1 }, (_, i) => {
+      const value = (yMax / Y_STEPS) * i;
+      const y = baselineY - (i / Y_STEPS) * plotHeight;
+      return {
+        value,
+        y,
+        label: percent ? `${Math.round(value)}%` : formatSpeed(value),
+      };
+    });
+
+    const xTickCount = Math.max(2, Math.min(6, Math.floor(plotWidth / 96)));
+    const xTicks =
+      samples.length === 0
+        ? []
+        : Array.from({ length: xTickCount }, (_, i) => {
+            const ratio = xTickCount === 1 ? 0.5 : i / (xTickCount - 1);
+            const ts = minTs + (maxTs - minTs) * ratio;
+            return {
+              x: plotLeft + ratio * plotWidth,
+              label: formatChartTime(ts, showSeconds),
+              anchor:
+                i === 0
+                  ? ("start" as const)
+                  : i === xTickCount - 1
+                    ? ("end" as const)
+                    : ("middle" as const),
+            };
+          });
+
+    const renderedSeries = visibleSeries.map((item) => {
+      const segments = buildSeriesSegments(
+        samples,
+        item.key,
+        minTs,
+        maxTs,
+        yMax,
+        plotLeft,
+        PLOT_TOP,
+        plotWidth,
+        plotHeight,
+      );
+      return {
+        ...item,
+        segments,
+        linePaths: segments.map(buildSmoothLinePath),
+        areaPaths: segments.map((seg) => buildSmoothAreaPath(seg, baselineY)),
+      };
+    });
+
+    return {
+      width,
+      height,
+      plotLeft,
+      plotWidth,
+      plotHeight,
+      baselineY,
+      yMax,
+      minTs,
+      maxTs,
+      yTicks,
+      xTicks,
+      renderedSeries,
+    };
+  }, [percent, samples, size.height, size.width, visibleSeries]);
+
+  const handlePointerMove = useCallback(
+    (event: React.PointerEvent<SVGSVGElement>) => {
+      if (samples.length === 0) return;
+      const rect = event.currentTarget.getBoundingClientRect();
+      const localX = event.clientX - rect.left;
+      if (localX < layout.plotLeft - 8 || localX > layout.plotLeft + layout.plotWidth + 8) {
+        setHoverIndex(null);
+        return;
+      }
+      const ratio = Math.max(0, Math.min(1, (localX - layout.plotLeft) / layout.plotWidth));
+      const targetTs = layout.minTs + ratio * Math.max(1, layout.maxTs - layout.minTs);
+      setHoverIndex(findNearestSampleIndex(samples, targetTs));
+    },
+    [layout.maxTs, layout.minTs, layout.plotLeft, layout.plotWidth, samples],
+  );
+
+  const handlePointerLeave = useCallback(() => setHoverIndex(null), []);
+
+  const hoveredSample =
+    hoverIndex !== null && hoverIndex >= 0 && hoverIndex < samples.length
+      ? samples[hoverIndex]
+      : null;
+
+  const hoverX = useMemo(() => {
+    if (!hoveredSample) return null;
+    const ratio =
+      samples.length <= 1
+        ? 0.5
+        : (hoveredSample.timestamp - layout.minTs) / Math.max(1, layout.maxTs - layout.minTs);
+    return layout.plotLeft + Math.max(0, Math.min(1, ratio)) * layout.plotWidth;
+  }, [hoveredSample, layout.maxTs, layout.minTs, layout.plotLeft, layout.plotWidth, samples.length]);
+
+  const tooltipFlipLeft = hoverX !== null && hoverX > layout.plotLeft + layout.plotWidth * 0.62;
+
+  return (
+    <div
+      ref={containerRef}
+      className={styles.trendChart}
+      role="img"
+      aria-label={`${title}动态折线图`}
+      style={{ position: "relative", userSelect: "none" }}
+    >
+      {/* Top-right interactive legend */}
+      <div
+        style={{
+          position: "absolute",
+          top: 2,
+          right: 4,
+          display: "flex",
+          alignItems: "center",
+          gap: 14,
+          zIndex: 2,
+        }}
+      >
+        {series.map((item) => {
+          const hidden = hiddenKeys.has(item.key);
+          return (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => toggleSeries(item.key)}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 6,
+                padding: 0,
+                border: "none",
+                background: "transparent",
+                color: textColor,
+                fontSize: 12,
+                fontWeight: 500,
+                cursor: "pointer",
+                opacity: hidden ? 0.38 : 1,
+              }}
+            >
+              <span
+                style={{
+                  width: 12,
+                  height: 4,
+                  borderRadius: 2,
+                  background: item.color,
+                  display: "inline-block",
+                }}
+              />
+              {item.name}
+            </button>
+          );
+        })}
+      </div>
+
+      {size.width > 0 && (
+        <svg
+          width={layout.width}
+          height={layout.height}
+          viewBox={`0 0 ${layout.width} ${layout.height}`}
+          style={{ display: "block", overflow: "visible" }}
+          onPointerMove={handlePointerMove}
+          onPointerLeave={handlePointerLeave}
+        >
+          <defs>
+            {series.map((item) => (
+              <linearGradient
+                key={item.key}
+                id={`area-${chartUid}-${item.key}`}
+                x1="0"
+                y1="0"
+                x2="0"
+                y2="1"
+              >
+                <stop
+                  offset="0%"
+                  stopColor={item.color}
+                  stopOpacity={resolved === "dark" ? 0.28 : 0.18}
+                />
+                <stop
+                  offset="65%"
+                  stopColor={item.color}
+                  stopOpacity={resolved === "dark" ? 0.16 : 0.1}
+                />
+                <stop offset="100%" stopColor={item.color} stopOpacity={0} />
+              </linearGradient>
+            ))}
+          </defs>
+
+          {/* Horizontal dashed gridlines + Y labels */}
+          {layout.yTicks.map((tick, idx) => (
+            <g key={idx}>
+              <line
+                x1={layout.plotLeft}
+                x2={layout.plotLeft + layout.plotWidth}
+                y1={tick.y}
+                y2={tick.y}
+                stroke={lineColor}
+                strokeWidth={1}
+                strokeDasharray={idx === 0 ? undefined : "4 4"}
+                strokeOpacity={idx === 0 ? 0.7 : resolved === "dark" ? 0.4 : 0.65}
+              />
+              <text
+                x={layout.plotLeft - 8}
+                y={tick.y + 3.5}
+                textAnchor="end"
+                fill={textColor}
+                fontSize={11}
+                style={{ fontVariantNumeric: "tabular-nums" }}
+              >
+                {tick.label}
+              </text>
+            </g>
+          ))}
+
+          {/* X-axis time labels */}
+          {layout.xTicks.map((tick, idx) => (
+            <text
+              key={idx}
+              x={tick.x}
+              y={layout.baselineY + 17}
+              textAnchor={tick.anchor}
+              fill={textColor}
+              fontSize={11}
+              style={{ fontVariantNumeric: "tabular-nums" }}
+            >
+              {tick.label}
+            </text>
+          ))}
+
+          {/* Series area fills & smooth lines */}
+          {layout.renderedSeries.map((item) => (
+            <g key={item.key}>
+              {item.areaPaths.map(
+                (area, idx) =>
+                  area && (
+                    <path
+                      key={`a-${idx}`}
+                      d={area}
+                      fill={`url(#area-${chartUid}-${item.key})`}
+                    />
+                  ),
+              )}
+              {item.linePaths.map(
+                (line, idx) =>
+                  line && (
+                    <path
+                      key={`l-${idx}`}
+                      d={line}
+                      fill="none"
+                      stroke={item.color}
+                      strokeWidth={2.25}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  ),
+              )}
+              {item.segments.map(
+                (seg, idx) =>
+                  seg.length === 1 && (
+                    <circle
+                      key={`p-${idx}`}
+                      cx={seg[0].x}
+                      cy={seg[0].y}
+                      r={3}
+                      fill={item.color}
+                      stroke={surfaceBg}
+                      strokeWidth={1.5}
+                    />
+                  ),
+              )}
+            </g>
+          ))}
+
+          {/* Hover crosshair & active dots */}
+          {hoveredSample && hoverX !== null && (
+            <g pointerEvents="none">
+              <line
+                x1={hoverX}
+                x2={hoverX}
+                y1={PLOT_TOP}
+                y2={layout.baselineY}
+                stroke={visibleSeries[0]?.color ?? lineColor}
+                strokeWidth={1.25}
+                strokeDasharray="4 4"
+                strokeOpacity={0.65}
+              />
+              {visibleSeries.map((item) => {
+                const raw = hoveredSample[item.key];
+                if (raw === null || raw === undefined || !Number.isFinite(raw)) return null;
+                const clamped = Math.max(0, Math.min(layout.yMax, raw));
+                const cy = PLOT_TOP + (1 - clamped / Math.max(1e-6, layout.yMax)) * layout.plotHeight;
+                return (
+                  <circle
+                    key={item.key}
+                    cx={hoverX}
+                    cy={cy}
+                    r={4}
+                    fill={item.color}
+                    stroke={surfaceBg}
+                    strokeWidth={2}
+                  />
+                );
+              })}
+            </g>
+          )}
+        </svg>
+      )}
+
+      {/* Floating glassmorphic tooltip */}
+      {hoveredSample && hoverX !== null && visibleSeries.length > 0 && (
+        <div
+          style={{
+            position: "absolute",
+            top: PLOT_TOP + 6,
+            left: tooltipFlipLeft ? undefined : Math.min(layout.width - 160, hoverX + 12),
+            right: tooltipFlipLeft ? Math.max(8, layout.width - hoverX + 12) : undefined,
+            minWidth: 136,
+            padding: "10px 12px",
+            borderRadius: 10,
+            border: `1px solid ${lineColor}`,
+            background:
+              resolved === "dark" ? "rgba(18, 22, 30, 0.88)" : "rgba(255, 255, 255, 0.92)",
+            backdropFilter: "blur(12px)",
+            boxShadow: "0 10px 28px rgba(0, 0, 0, 0.22)",
+            color: primaryText,
+            fontSize: 12,
+            pointerEvents: "none",
+            zIndex: 3,
+          }}
+        >
+          <div
+            style={{
+              fontSize: 11,
+              color: textColor,
+              paddingBottom: 5,
+              borderBottom: `1px solid ${lineColor}`,
+              fontVariantNumeric: "tabular-nums",
+            }}
+          >
+            {formatChartTime(hoveredSample.timestamp, true)}
+          </div>
+          {visibleSeries.map((item) => {
+            const raw = hoveredSample[item.key];
+            const formatted =
+              raw === null || raw === undefined || !Number.isFinite(raw)
+                ? "—"
+                : percent
+                  ? `${raw.toFixed(1)}%`
+                  : formatSpeed(raw);
+            return (
+              <div
+                key={item.key}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 18,
+                  marginTop: 5,
+                }}
+              >
+                <span
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 7,
+                    color: textColor,
+                  }}
+                >
+                  <span
+                    style={{
+                      width: 8,
+                      height: 8,
+                      borderRadius: 999,
+                      background: item.color,
+                      boxShadow: `0 0 8px ${item.color}`,
+                      display: "inline-block",
+                    }}
+                  />
+                  {item.name}
+                </span>
+                <strong
+                  style={{
+                    color: primaryText,
+                    fontVariantNumeric: "tabular-nums",
+                    fontWeight: 600,
+                  }}
+                >
+                  {formatted}
+                </strong>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
 }
+
 export default memo(MetricTrendChart);

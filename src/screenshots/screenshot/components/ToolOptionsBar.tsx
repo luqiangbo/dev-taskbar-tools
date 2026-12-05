@@ -1,9 +1,9 @@
 import {
-  AlignCenterOutlined,
-  AlignLeftOutlined,
-  AlignRightOutlined,
-  BgColorsOutlined,
-} from "@ant-design/icons";
+  AlignCenter,
+  AlignLeft,
+  AlignRight,
+  PaintBucket,
+} from "lucide-react";
 import { Button, ColorPicker, Divider, Segmented, Select, Tooltip } from "antd";
 import { NumberToolOptions } from "./NumberToolOptions";
 import {
@@ -314,21 +314,21 @@ function TextAlignIcons({
         active={!mixed && value === "left"}
         onClick={() => onSelect("left")}
       >
-        <AlignLeftOutlined />
+        <AlignLeft size={14} />
       </IconToggle>
       <IconToggle
         label="居中对齐"
         active={!mixed && value === "center"}
         onClick={() => onSelect("center")}
       >
-        <AlignCenterOutlined />
+        <AlignCenter size={14} />
       </IconToggle>
       <IconToggle
         label="右对齐"
         active={!mixed && value === "right"}
         onClick={() => onSelect("right")}
       >
-        <AlignRightOutlined />
+        <AlignRight size={14} />
       </IconToggle>
     </span>
   );
@@ -1041,7 +1041,7 @@ const ToolOptionsBar = forwardRef<HTMLDivElement, Props>(function ToolOptionsBar
                 })
               }
             >
-              <BgColorsOutlined />
+              <PaintBucket size={14} />
             </IconToggle>
           </span>
         </>

@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { Button, Checkbox, Tooltip } from "antd";
 import { usePageActive } from "./PageActivity";
-import { HolderOutlined } from "@ant-design/icons";
-import { MoreHorizontal } from "lucide-react";
+import { GripVertical, MoreHorizontal } from "lucide-react";
 import {
   defaultScreenshotTools,
   moveScreenshotTool,
@@ -102,7 +101,7 @@ export default function ScreenshotToolbarSettings({
               <Button
                 type="text"
                 size="small"
-                icon={<HolderOutlined />}
+                icon={<GripVertical size={14} />}
                 className={styles.metricDragHandle}
                 aria-label={`拖动${SCREENSHOT_TOOL_LABELS[tool.id]}排序`}
                 title="拖动排序；Alt+左右方向键移动"
